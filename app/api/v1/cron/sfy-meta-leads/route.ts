@@ -69,6 +69,19 @@ async function handle(req: NextRequest): Promise<Response> {
 
     let novoDesde = desde;
     for (const { lead, formulario } of leads) {
+      const criadoEm = Math.floor(Date.parse(lead.created_time) / 1000);
+      // A Meta pode devolver de novo o lead da borda do filtro de data: confere o id antes de entregar.
+      if (criadoEm < desde) continue;
+      const { data: jaExiste } = await admin
+        .from("crm_leads")
+        .select("id")
+        .eq("organization_id", org.id)
+        .eq("custom_fields->>meta_lead_id", lead.id)
+        .limit(1);
+      if (jaExiste && jaExiste.length > 0) {
+        novoDesde = Math.max(novoDesde, criadoEm);
+        continue;
+      }
       const corpo = JSON.stringify(corpoDoLead(lead, formulario));
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (segredo) headers[HEADER_ASSINATURA_DE_ENTRADA] = assinatura(corpo, segredo);
