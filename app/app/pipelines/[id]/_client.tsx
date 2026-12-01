@@ -39,7 +39,8 @@ import {
 } from "@/components/ui/select";
 import { Plus } from "@/lib/ui/icons";
 import type { LeadFilters } from "@/lib/kanban/filters";
-import { applyFilters, filtersFromParams, filtersToParams } from "@/lib/kanban/filters";
+import { applyFilters, filtersFromParams, filtersToParams, filtrosSfyParaConsulta } from "@/lib/kanban/filters";
+import { FiltrosClimabrisa } from "@/components/kanban/FiltrosClimabrisa";
 import type { Pipeline, Stage } from "@/lib/kanban/types";
 import { categoriaDoMotivo } from "@/lib/leads/motivos-de-perda-do-funil";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
@@ -143,7 +144,10 @@ export function PipelinePageClient({
     // não é desenhada, então a consulta do quadro não pode ficar desligada pela
     // visão CRUA — a tela cairia em "Carregando…" para sempre. O funil do
     // servidor já diz se está arquivado antes de o quadro chegar.
-    { enabled: visao !== "lista" || funilInicial.is_archived === true },
+    {
+      enabled: visao !== "lista" || funilInicial.is_archived === true,
+      filtrosSfy: filtrosSfyParaConsulta(filtersFromParams(searchParams)),
+    },
   );
   const router = useRouter();
   const pathname = usePathname();
@@ -485,6 +489,11 @@ export function PipelinePageClient({
         onChange={setFilters}
         leads={data?.leads ?? []}
         settings={data?.pipeline.settings}
+      />
+      <FiltrosClimabrisa
+        filters={filters}
+        onChange={setFilters}
+        settings={data?.pipeline.settings ?? funilInicial.settings}
       />
       {visaoEfetiva === "lista" ? (
         /**

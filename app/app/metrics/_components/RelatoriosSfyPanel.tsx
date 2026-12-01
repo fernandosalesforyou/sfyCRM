@@ -26,7 +26,7 @@ import { formatCents } from "@/lib/money";
 import type { LinhaDestino } from "@/lib/sfy/relatorios";
 
 type Visao = "parceiro" | "supervisor" | "periodo" | "origem" | "custo";
-const DIAS = ["30", "60", "90"] as const;
+const DIAS = ["7", "30", "60", "90", "365", "personalizado"] as const;
 
 function dia(offsetDias: number): string {
   const d = new Date(Date.now() - offsetDias * 86_400_000);
@@ -58,7 +58,14 @@ export function RelatoriosSfyPanel() {
   const [ordem, setOrdem] = useState<Ordem>("leads");
   const [granularidade, setGranularidade] = useState("dia");
 
-  const base = { de: dia(Number(dias) - 1), ate: dia(0), historico: historico ? "1" : "0" };
+  const [deP, setDeP] = useState(() => dia(29));
+  const [ateP, setAteP] = useState(() => dia(0));
+  const personalizado = dias === "personalizado";
+  const base = {
+    de: personalizado ? (deP <= ateP ? deP : ateP) : dia(Number(dias) - 1),
+    ate: personalizado ? ateP : dia(0),
+    historico: historico ? "1" : "0",
+  };
   const destino = useRelatorioSfy<RelatorioPorDestino>(
     { tipo: "destino", agrupar: visao === "supervisor" ? "supervisor" : "parceiro", ...base },
     visao === "parceiro" || visao === "supervisor",
@@ -309,10 +316,19 @@ export function RelatoriosSfyPanel() {
             </SelectTrigger>
             <SelectContent>
               {DIAS.map((d) => (
-                <SelectItem key={d} value={d}>{t("Últimos")} {d} {t("dias")}</SelectItem>
+                <SelectItem key={d} value={d}>
+                  {d === "personalizado" ? "Escolher datas" : `${t("Últimos")} ${d} ${t("dias")}`}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {personalizado && (
+            <span className="flex items-center gap-1 text-sm">
+              <input type="date" aria-label="De" className="h-9 rounded-md border border-input bg-background px-2" value={deP} max={ateP} onChange={(e) => e.target.value && setDeP(e.target.value)} />
+              <span className="text-muted-foreground">até</span>
+              <input type="date" aria-label="Até" className="h-9 rounded-md border border-input bg-background px-2" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} />
+            </span>
+          )}
           <label className="flex items-center gap-1 text-sm">
             <input type="checkbox" className="size-4 max-md:size-11" checked={historico} onChange={(e) => setHistorico(e.target.checked)} />
             {t("Incluir histórico importado")}

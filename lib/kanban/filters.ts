@@ -67,6 +67,14 @@ export interface LeadFilters {
   lostReason?: string;
   /** A categoria do motivo de perda (issue #1537), resolvida no funil. */
   lostCategory?: string;
+  /** sfy (Climabrisa): campo `supervisor` do negócio. */
+  supervisor?: string;
+  /** sfy (Climabrisa): campo `parceiro_responsavel` do negócio. */
+  parceiro?: string;
+  /** sfy (Climabrisa): criado a partir de (AAAA-MM-DD), inclusive. */
+  de?: string;
+  /** sfy (Climabrisa): criado até (AAAA-MM-DD), inclusive. */
+  ate?: string;
 }
 
 /**
@@ -98,6 +106,21 @@ export function primeiroMarcador(tag: LeadFilters["tag"]): string | undefined {
  * O `modo` só sai quando é `ou` — `e` é o padrão, e um `?tag=vip` de hoje não
  * ganha um `&modo=e` colado nele.
  */
+/** sfy: aceita só AAAA-MM-DD. */
+function diaValido(v: string | null): string | undefined {
+  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+}
+
+/** sfy: os filtros que vão para a CONSULTA do quadro e da lista (o quadro não traz tudo de um funil grande). */
+export function filtrosSfyParaConsulta(f: LeadFilters): string {
+  const p = new URLSearchParams();
+  if (f.supervisor) p.set("sup", f.supervisor);
+  if (f.parceiro) p.set("parc", f.parceiro);
+  if (f.de) p.set("de", f.de);
+  if (f.ate) p.set("ate", f.ate);
+  return p.toString();
+}
+
 export function filtersFromParams(
   sp: { get(key: string): string | null; getAll?: (key: string) => string[] },
 ): LeadFilters {
@@ -126,6 +149,10 @@ export function filtersFromParams(
     overdueOnly: sp.get("overdue") === "1" || undefined,
     lostReason: sp.get("motivo") ?? undefined,
     lostCategory: sp.get("categoria") ?? undefined,
+    supervisor: sp.get("sup") ?? undefined,
+    parceiro: sp.get("parc") ?? undefined,
+    de: diaValido(sp.get("de")),
+    ate: diaValido(sp.get("ate")),
   };
 }
 
@@ -141,6 +168,10 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.overdueOnly) p.set("overdue", "1");
   if (f.lostReason) p.set("motivo", f.lostReason);
   if (f.lostCategory) p.set("categoria", f.lostCategory);
+  if (f.supervisor) p.set("sup", f.supervisor);
+  if (f.parceiro) p.set("parc", f.parceiro);
+  if (f.de) p.set("de", f.de);
+  if (f.ate) p.set("ate", f.ate);
   return p.toString();
 }
 
@@ -243,6 +274,10 @@ export function applyFilters(
       if (typeof f.valueCentsMin === "number" && valor < f.valueCentsMin) return false;
       if (typeof f.valueCentsMax === "number" && valor > f.valueCentsMax) return false;
     }
+    if (f.supervisor && String(l.custom_fields?.supervisor ?? "") !== f.supervisor) return false;
+    if (f.parceiro && String(l.custom_fields?.parceiro_responsavel ?? "") !== f.parceiro) return false;
+    if (f.de && l.created_at.slice(0, 10) < f.de) return false;
+    if (f.ate && l.created_at.slice(0, 10) > f.ate) return false;
     if (f.overdueOnly) {
       if (l.status !== "open") return false;
       if (!l.expected_close_date || l.expected_close_date >= today) return false;
