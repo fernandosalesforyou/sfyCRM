@@ -169,6 +169,9 @@ CRONS="
 # sfy (etapa 10): pós-venda (rastreio, pergunta de instalação e manutenção), a cada 2 h das 08h às 18h de Brasília,
 # segunda a sábado (11 a 21 UTC). Só roda para quem ligou settings.sfy.pos_venda e só envia em horário comercial.
 0 11-21/2 * * 1-6|300|api/v1/cron/sfy-pos-venda
+# sfy (Bloco B): leads dos formulários da Meta direto no CRM, a cada 5 min. Só roda com settings.sfy.meta_leads.ligado
+# e SFY_META_LEADS_TOKEN no servidor.
+*/5 * * * *|120|api/v1/cron/sfy-meta-leads
 40 4 * * *|120|api/v1/cron/data-retention
 0 8 * * *|60|api/v1/cron/proposal-expiry
 30 8 * * *|60|api/v1/cron/proposal-promised-not-created
