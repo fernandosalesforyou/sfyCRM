@@ -15,10 +15,12 @@ import type { BoardData } from "@/lib/kanban/types";
  * and PostgREST returns PGRST116. Routing through /api/v1/pipelines/[id]/board
  * uses the server-side cookie reader, identical to every other authed query.
  */
-async function fetchBoard(pipelineId: string, leadPedido: string | null): Promise<BoardData> {
+async function fetchBoard(pipelineId: string, leadPedido: string | null, extras = ""): Promise<BoardData> {
   // `?lead=` faz o recorte de encerrados antigos (#2995) manter o negócio que o
   // link pediu, para o dossiê dele abrir mesmo com a opção ligada.
-  const qs = leadPedido ? `?lead=${encodeURIComponent(leadPedido)}` : "";
+  // `extras` (sfy): supervisor, parceiro e período filtrados na rota.
+  const partes = [leadPedido ? `lead=${encodeURIComponent(leadPedido)}` : "", extras].filter(Boolean);
+  const qs = partes.length ? `?${partes.join("&")}` : "";
   const res = await apiClient.get<{ data: BoardData }>(
     `/api/v1/pipelines/${pipelineId}/board${qs}`,
   );
@@ -81,10 +83,16 @@ export function chaveDoQuadro(pipelineId: string | null) {
 export function useBoard(
   pipelineId: string | null,
   leadPedido: string | null = null,
-  opcoes?: { enabled?: boolean },
+  opcoes?: { enabled?: boolean; filtrosSfy?: string },
 ) {
   const qc = useQueryClient();
-  const queryKey = useMemo(() => chaveDoQuadro(pipelineId), [pipelineId]);
+  const filtrosSfy = opcoes?.filtrosSfy ?? "";
+  // Sem filtro sfy, a chave é a de sempre (os patches otimistas escrevem nela). Com filtro, fica
+  // DEBAIXO dela: toda escrita no funil invalida o prefixo e o quadro filtrado se relê.
+  const queryKey = useMemo(
+    () => (filtrosSfy ? ([...chaveDoQuadro(pipelineId), "sfy", filtrosSfy] as const) : chaveDoQuadro(pipelineId)),
+    [pipelineId, filtrosSfy],
+  );
   const ativo = !!pipelineId && (opcoes?.enabled ?? true);
 
   /**
@@ -100,7 +108,7 @@ export function useBoard(
 
   const query = useQuery({
     queryKey,
-    queryFn: () => fetchBoard(pipelineId as string, leadPedido),
+    queryFn: () => fetchBoard(pipelineId as string, leadPedido, filtrosSfy),
     enabled: ativo,
     // Com o staleTime global de 30 s (lib/query/client.ts), um quadro fresco no
     // cache seria entregue sem buscar, e o `?lead=` não chegaria à rota. A chave

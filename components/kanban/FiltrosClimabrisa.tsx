@@ -1,0 +1,115 @@
+"use client";
+
+/**
+ * sfy (Climabrisa): filtros do funil por supervisor, parceiro e período de criação.
+ * As opções vêm dos campos do próprio funil (`settings.fields`); o filtro vai para a consulta
+ * (ver `lib/sfy/filtros-do-funil.ts`), então funciona mesmo nos funis com o histórico inteiro.
+ * Só aparece no funil que tem os campos `supervisor` ou `parceiro_responsavel`.
+ */
+import { useMemo } from "react";
+
+import type { LeadFilters } from "@/lib/kanban/filters";
+
+interface Opcao {
+  label: string;
+  value: string;
+}
+interface Campo {
+  key?: string;
+  options?: Opcao[];
+}
+
+const estiloCampo =
+  "h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring";
+
+export function FiltrosClimabrisa({
+  filters,
+  onChange,
+  settings,
+}: {
+  filters: LeadFilters;
+  onChange: (f: LeadFilters) => void;
+  settings: unknown;
+}) {
+  const { supervisores, parceiros } = useMemo(() => {
+    const campos = ((settings as { fields?: Campo[] } | null)?.fields ?? []) as Campo[];
+    const opcoes = (k: string) =>
+      [...(campos.find((c) => c.key === k)?.options ?? [])].sort((a, b) =>
+        a.label.localeCompare(b.label, "pt-BR"),
+      );
+    return { supervisores: opcoes("supervisor"), parceiros: opcoes("parceiro_responsavel") };
+  }, [settings]);
+
+  if (supervisores.length === 0 && parceiros.length === 0) return null;
+
+  const muda = (parcial: Partial<LeadFilters>) => onChange({ ...filters, ...parcial });
+  const ativo = !!(filters.supervisor || filters.parceiro || filters.de || filters.ate);
+
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+      {supervisores.length > 0 && (
+        <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+          Supervisor
+          <select
+            className={`${estiloCampo} min-w-40`}
+            value={filters.supervisor ?? ""}
+            onChange={(e) => muda({ supervisor: e.target.value || undefined })}
+          >
+            <option value="">Todos</option>
+            {supervisores.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {parceiros.length > 0 && (
+        <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+          Parceiro
+          <select
+            className={`${estiloCampo} min-w-56 max-w-72`}
+            value={filters.parceiro ?? ""}
+            onChange={(e) => muda({ parceiro: e.target.value || undefined })}
+          >
+            <option value="">Todos</option>
+            {parceiros.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+        Criado de
+        <input
+          type="date"
+          className={estiloCampo}
+          value={filters.de ?? ""}
+          max={filters.ate}
+          onChange={(e) => muda({ de: e.target.value || undefined })}
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+        até
+        <input
+          type="date"
+          className={estiloCampo}
+          value={filters.ate ?? ""}
+          min={filters.de}
+          onChange={(e) => muda({ ate: e.target.value || undefined })}
+        />
+      </label>
+      {ativo && (
+        <button
+          type="button"
+          className="h-8 rounded-md px-3 text-sm font-medium text-primary hover:underline"
+          onClick={() => muda({ supervisor: undefined, parceiro: undefined, de: undefined, ate: undefined })}
+        >
+          Limpar
+        </button>
+      )}
+    </div>
+  );
+}

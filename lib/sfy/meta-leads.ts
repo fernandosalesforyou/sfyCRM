@@ -68,6 +68,7 @@ export function corpoDoLead(lead: LeadDaMeta, nomeDoFormulario?: string): Record
     const valor = (campo.values ?? []).join(", ").trim();
     if (valor) corpo[chave(campo.name)] = valor;
   }
+  if (corpo.uf && corpo.uf.length === 2) corpo.uf = corpo.uf.toUpperCase();
   const instagram = (lead.platform ?? "").toLowerCase() === "ig";
   corpo.utm_source = instagram ? "instagram" : "facebook";
   corpo.utm_medium = lead.is_organic ? "lead_ads_organico" : "lead_ads";

@@ -19,10 +19,18 @@ export const metadata: Metadata = { title: "Desempenho" };
 export default async function MetricsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
 }) {
-  const { periodo: bruto } = await searchParams;
-  const periodo = bruto === "90" || bruto === "tudo" ? bruto : "365";
+  const { periodo: bruto, de: deBruto, ate: ateBruto } = await searchParams;
+  const diaOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const dePers = diaOk(deBruto);
+  const atePers = diaOk(ateBruto);
+  const periodo =
+    bruto === "personalizado" && (dePers || atePers)
+      ? "personalizado"
+      : bruto === "90" || bruto === "tudo"
+        ? bruto
+        : "365";
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   // spec 13 §6.1: agent vê as próprias (RLS); a comparação por atendente é manager+.
@@ -36,11 +44,11 @@ export default async function MetricsPage({
   // sfy (Climabrisa): painel comercial agregado no banco (gerente ou acima).
   let painel: DadosDoPainel | null = null;
   if (activeOrg && canCompare) {
-    const desde = inicioDoPeriodo(periodo);
+    const desde = periodo === "personalizado" ? dePers : inicioDoPeriodo(periodo);
     const supabase = await createClient();
     const { data } = await supabase.rpc(
       "fn_sfy_painel_comercial" as never,
-      { p_org: activeOrg.orgId, p_desde: desde } as never,
+      { p_org: activeOrg.orgId, p_desde: desde, p_ate: periodo === "personalizado" ? atePers : null } as never,
     );
     painel = (data as DadosDoPainel | null) ?? null;
   }
@@ -58,7 +66,7 @@ export default async function MetricsPage({
         </p>
       </header>
 
-      {painel && <PainelComercial dados={painel} periodo={periodo} />}
+      {painel && <PainelComercial dados={painel} periodo={periodo} de={dePers} ate={atePers} />}
 
       {painel ? (
         <details className="rounded-xl border bg-card p-4">

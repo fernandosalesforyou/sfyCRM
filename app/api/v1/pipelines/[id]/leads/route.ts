@@ -45,6 +45,7 @@
  * conferido antes: id de outro tenant devolve 404, não uma lista vazia — "não
  * existe" e "não tem negócio" são respostas diferentes, e a segunda mente.
  */
+import { aplicarFiltrosSfy } from "@/lib/sfy/filtros-do-funil";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
@@ -154,6 +155,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // Os filtros da barra (fatia 2): na consulta, para o `range` cortar o que JÁ
   // passou no filtro. "Sem responsável" é sem dono NENHUM — negócio com agente
   // tem dono, a mesma regra do quadro.
+  consulta = aplicarFiltrosSfy(consulta, params);
   if (filtros.status) consulta = consulta.eq("status", filtros.status);
   if (filtros.owner) {
     const dono = donoDoFiltro(filtros.owner);

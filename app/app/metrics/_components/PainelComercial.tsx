@@ -143,7 +143,17 @@ function Indicador({
 
 const dicaEstilo = { borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 12 };
 
-export function PainelComercial({ dados, periodo }: { dados: DadosDoPainel; periodo: string }) {
+export function PainelComercial({
+  dados,
+  periodo,
+  de,
+  ate,
+}: {
+  dados: DadosDoPainel;
+  periodo: string;
+  de?: string | null;
+  ate?: string | null;
+}) {
   const k = dados.kpis;
   const fechados = k.ganhos + k.perdidos;
   const conversao = fechados > 0 ? (k.ganhos / fechados) * 100 : 0;
@@ -189,6 +199,33 @@ export function PainelComercial({ dados, periodo }: { dados: DadosDoPainel; peri
             </Link>
           ))}
         </nav>
+        <form action="/app/metrics" method="get" className="flex items-center gap-1 text-sm">
+          <input type="hidden" name="periodo" value="personalizado" />
+          <input
+            type="date"
+            name="de"
+            aria-label="De"
+            defaultValue={de ?? ""}
+            className="h-9 rounded-md border border-input bg-background px-2"
+          />
+          <span className="text-muted-foreground">até</span>
+          <input
+            type="date"
+            name="ate"
+            aria-label="Até"
+            defaultValue={ate ?? ""}
+            className="h-9 rounded-md border border-input bg-background px-2"
+          />
+          <button
+            type="submit"
+            className={`h-9 rounded-md px-3 font-medium ${
+              periodo === "personalizado" ? "text-white" : "border bg-background text-foreground"
+            }`}
+            style={periodo === "personalizado" ? { background: MARINHO } : undefined}
+          >
+            Aplicar
+          </button>
+        </form>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

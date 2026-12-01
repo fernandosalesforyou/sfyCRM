@@ -12,6 +12,7 @@
  * (PGRST116). Routing through the API ensures the server-side cookie reader
  * runs, same as every other authed query.
  */
+import { aplicarFiltrosSfy } from "@/lib/sfy/filtros-do-funil";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
@@ -552,11 +553,14 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .eq("pipeline_id", pipelineId)
       .eq("is_archived", false)
       .order("position"),
-    supabase
-      .from("crm_leads")
-      .select("*")
-      .eq("pipeline_id", pipelineId)
-      .neq("status", "archived")
+    aplicarFiltrosSfy(
+      supabase
+        .from("crm_leads")
+        .select("*")
+        .eq("pipeline_id", pipelineId)
+        .neq("status", "archived"),
+      req.nextUrl.searchParams,
+    )
       .order("position_in_stage")
       // O DESEMPATE (#3461): a ordem do quadro tem de ser ESTÁVEL. Sem esta
       // linha, dois cards com a MESMA `position_in_stage` — o lote antigo que
