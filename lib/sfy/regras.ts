@@ -27,6 +27,9 @@ export const MENSAGEM_EXCLUSAO_SO_ADMIN = "Só o administrador pode excluir neg�
 export const MENSAGEM_GANHO_SO_ADMIN =
   "Só o administrador pode alterar o valor ou reabrir um negócio ganho.";
 
+export const MENSAGEM_EDITA_SO_OS_SEUS =
+  "Você pode ver este negócio, mas só o responsável por ele pode alterá-lo.";
+
 export const MENSAGEM_ORIGEM_SO_ADMIN =
   "Só o administrador pode alterar a origem de um contato ou negócio que veio de anúncio, site ou integração.";
 
@@ -71,6 +74,10 @@ export function ehRecusaSfyDaOrigem(erro: ErroDoBanco): boolean {
   return erro?.code === "42501" && (erro.message?.includes("sfy_origin_admin_only") ?? false);
 }
 
+export function ehRecusaSfyDeDono(erro: ErroDoBanco): boolean {
+  return erro?.code === "42501" && (erro.message?.includes("sfy_edit_own_only") ?? false);
+}
+
 /** O erro do banco vira 403 de negócio; `null` quando não é uma trava sfy. */
 export function recusaSfyDoBanco(
   erro: ErroDoBanco,
@@ -95,6 +102,9 @@ export function recusaSfyDoBanco(
       requestId,
       traduzir(MENSAGEM_GANHO_SO_ADMIN, lingua),
     );
+  }
+  if (ehRecusaSfyDeDono(erro)) {
+    return new ApiError(403, "sfy_edit_own_only", undefined, requestId, traduzir(MENSAGEM_EDITA_SO_OS_SEUS, lingua));
   }
   if (ehRecusaSfyDaOrigem(erro)) {
     return new ApiError(
