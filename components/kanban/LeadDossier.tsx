@@ -12,6 +12,7 @@ import { useLeadTimeline } from "@/hooks/leads/useLeadTimeline";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
+import { EmpresaDoNegocio } from "./EmpresaDoNegocio";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
 import { ConversaNoDossie } from "./ConversaNoDossie";
 import { EscreverEmailDoUsuario } from "./EscreverEmailDoUsuario";
@@ -304,6 +305,10 @@ export function LeadDossier({
           />
         </SecaoDoDossie>
 
+        {/* sfy (Climabrisa) — a empresa do contato: 90% das vendas são B2B. Some com o módulo
+            "Empresas e pessoas" desligado. */}
+        <EmpresaNoDossie contactId={lead.contact_id} />
+
         {/* ② Dados do negócio — o que se PREENCHE, agora ANTES da linha do
             tempo (#3181). */}
         <SecaoDoDossie
@@ -384,4 +389,12 @@ export function LeadDossier({
       </SheetContent>
     </Sheet>
   );
+}
+
+/** sfy — embrulho que só desenha a seção quando há contato (o bloco some sozinho com o módulo desligado). */
+function EmpresaNoDossie({ contactId }: { contactId: string | null }) {
+  const t = useT();
+  const soConsulta = useSoConsulta();
+  if (!contactId) return null;
+  return <EmpresaDoNegocio contactId={contactId} podeEditar={!soConsulta} titulo={t("Empresa")} />;
 }

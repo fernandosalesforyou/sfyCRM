@@ -1536,6 +1536,8 @@ export const AUDIT_ACTIONS = [
   "sfy.email_enviado",
   // sfy (etapa 10): ação do atendente na sequência de pós-venda (pausar, colar link, etc.).
   "sfy.pos_venda_acao",
+  "sfy.contact_company_linked",
+  "sfy.contact_company_unlinked",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
