@@ -1078,6 +1078,21 @@ export async function updateLeadHandler(
   if (input.expected_close_date !== undefined) {
     patch.expected_close_date = input.expected_close_date;
   }
+  // sfy (Climabrisa): data de fechamento = data do faturamento, editável só no negócio fechado.
+  // Meio-dia de Brasília, para o dia não "voltar um" ao ser lido em outro fuso.
+  if (input.closed_at !== undefined) {
+    const status = (existing as { status?: string }).status;
+    if (status !== "won" && status !== "lost") {
+      throw new ApiError(
+        422,
+        "validation_failed",
+        undefined,
+        ctx.requestId,
+        "A data de fechamento só pode ser informada em negócio ganho ou perdido.",
+      );
+    }
+    patch.closed_at = `${input.closed_at}T12:00:00-03:00`;
+  }
   if (input.tags !== undefined) patch.tags = input.tags;
   // ⛔ `custom_fields` NÃO ENTRA NO `patch`, e a ausência é o conserto.
   //

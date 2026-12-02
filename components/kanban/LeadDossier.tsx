@@ -12,6 +12,7 @@ import { useLeadTimeline } from "@/hooks/leads/useLeadTimeline";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
+import { useEditLead } from "@/hooks/kanban/useUpdateLead";
 import { EmpresaDoNegocio } from "./EmpresaDoNegocio";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
 import { ConversaNoDossie } from "./ConversaNoDossie";
@@ -238,10 +239,8 @@ export function LeadDossier({
           {/* sfy (Climabrisa): quando o negócio nasceu e quando fechou, à vista (pedido da Mariana). */}
           <span className="text-text-muted" data-testid="datas-do-negocio">
             {t("Criado em")} {new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.created_at))}
-            {lead.closed_at
-              ? ` · ${t("Fechado em")} ${new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.closed_at))}`
-              : ""}
           </span>
+          <DataDeFechamento lead={lead} pipelineId={pipelineId} podeEditar={!soConsulta} />
 
           {!soConsulta && (
             <button
@@ -397,4 +396,58 @@ function EmpresaNoDossie({ contactId }: { contactId: string | null }) {
   const soConsulta = useSoConsulta();
   if (!contactId) return null;
   return <EmpresaDoNegocio contactId={contactId} podeEditar={!soConsulta} titulo={t("Empresa")} />;
+}
+
+/**
+ * sfy (Climabrisa) — "Fechado em" do negócio ganho ou perdido. Para a Climabrisa é a data do
+ * FATURAMENTO, que nem sempre é o dia em que o card foi movido: quem pode editar clica e corrige.
+ */
+function DataDeFechamento({ lead, pipelineId, podeEditar }: { lead: Lead; pipelineId: string; podeEditar: boolean }) {
+  const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
+  const editar = useEditLead(pipelineId);
+  const [editando, setEditando] = useState(false);
+  if (!lead.closed_at) return null;
+  const fechado = new Date(lead.closed_at);
+  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(fechado);
+  const texto = new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(fechado);
+  if (editando) {
+    return (
+      <input
+        type="date"
+        autoFocus
+        defaultValue={iso}
+        className="rounded border px-1 text-xs"
+        aria-label={t("Data de fechamento (faturamento)")}
+        // Grava ao sair do campo ou no Enter (não a cada tecla: digitar o ano passaria por "0002").
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") setEditando(false);
+        }}
+        onBlur={(e) => {
+          const v = e.currentTarget.value;
+          setEditando(false);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v === iso || Number(v.slice(0, 4)) < 2000) return;
+          editar.mutate({ leadId: lead.id, patch: { closed_at: v } });
+        }}
+      />
+    );
+  }
+  return (
+    <span className="text-text-muted" data-testid="data-de-fechamento">
+      {t("Fechado em")}{" "}
+      {podeEditar && (lead.status === "won" || lead.status === "lost") ? (
+        <button
+          type="button"
+          className="underline decoration-dotted hover:text-primary"
+          title={t("Clique para informar a data do faturamento")}
+          onClick={() => setEditando(true)}
+        >
+          {texto}
+        </button>
+      ) : (
+        texto
+      )}
+    </span>
+  );
 }
