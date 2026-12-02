@@ -199,6 +199,12 @@ export function ListaDoFunil({ pipelineId, pipeline: funil, stages, filtros = SE
                 <th scope="col" className="p-3 font-medium">
                   {t("Última atividade")}
                 </th>
+                <th scope="col" className="p-3 font-medium">
+                  {t("Criado em")}
+                </th>
+                <th scope="col" className="p-3 font-medium">
+                  {t("Fechado em")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -234,6 +240,10 @@ export function ListaDoFunil({ pipelineId, pipeline: funil, stages, filtros = SE
                     {l.last_activity_at
                       ? diaCurto.format(new Date(l.last_activity_at))
                       : t("Sem atividade")}
+                  </td>
+                  <td className="p-3 text-muted-foreground">{diaCurto.format(new Date(l.created_at))}</td>
+                  <td className="p-3 text-muted-foreground">
+                    {l.closed_at ? diaCurto.format(new Date(l.closed_at)) : "—"}
                   </td>
                 </tr>
               ))}

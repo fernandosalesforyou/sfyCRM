@@ -234,6 +234,14 @@ export function LeadDossier({
             />
           )}
 
+          {/* sfy (Climabrisa): quando o negócio nasceu e quando fechou, à vista (pedido da Mariana). */}
+          <span className="text-text-muted" data-testid="datas-do-negocio">
+            {t("Criado em")} {new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.created_at))}
+            {lead.closed_at
+              ? ` · ${t("Fechado em")} ${new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.closed_at))}`
+              : ""}
+          </span>
+
           {!soConsulta && (
             <button
               type="button"

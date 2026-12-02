@@ -5,21 +5,21 @@ import { aplicarParceirosNasOpcoes, aplicarParceirosNoSettings, rotuloDaOpcao } 
 const p = (codigo: string, nome: string, ativo = true, apelidos: string[] = []) => ({ codigo, nome, ativo, apelidos });
 
 describe("sfy opções do campo Parceiro responsável", () => {
-  it("o rótulo é 'código - nome' e quem saiu ganha '(saiu)'", () => {
-    expect(rotuloDaOpcao(p("1509", "Pedro Garcia"))).toBe("1509 - Pedro Garcia");
-    expect(rotuloDaOpcao(p("1509", "Pedro Garcia", false))).toBe("1509 - Pedro Garcia (saiu)");
+  it("o rótulo é só o nome e quem saiu ganha '(saiu)'", () => {
+    expect(rotuloDaOpcao(p("1509", "Pedro Garcia"))).toBe("Pedro Garcia");
+    expect(rotuloDaOpcao(p("1509", "Pedro Garcia", false))).toBe("Pedro Garcia (saiu)");
   });
 
   it("parceiro novo ganha opção nova, com o código como valor", () => {
     const r = aplicarParceirosNasOpcoes([{ value: "1", label: "1 - A" }], [p("2", "B")]);
     expect(r.criadas).toBe(1);
-    expect(r.opcoes.at(-1)).toEqual({ value: "2", label: "2 - B" });
+    expect(r.opcoes.at(-1)).toEqual({ value: "2", label: "B", aliases: ["2"] });
   });
 
   it("renomear troca só o rótulo: o valor (e os negócios antigos) não muda", () => {
     const r = aplicarParceirosNasOpcoes([{ value: "7096", label: "7096 - JAQUES (Fabtech)" }], [p("7096", "Jaques Bonifácio da Silva")]);
     expect(r).toMatchObject({ criadas: 0, renomeadas: 1 });
-    expect(r.opcoes[0]).toEqual({ value: "7096", label: "7096 - Jaques Bonifácio da Silva" });
+    expect(r.opcoes[0]).toEqual({ value: "7096", label: "Jaques Bonifácio da Silva", aliases: ["7096"] });
   });
 
   it("acha a opção antiga pelo código no começo do rótulo, mesmo com valor diferente", () => {
@@ -31,20 +31,22 @@ describe("sfy opções do campo Parceiro responsável", () => {
 
   it("saída mantém a opção, com '(saiu)'; nada é removido", () => {
     const r = aplicarParceirosNasOpcoes([{ value: "9", label: "9 - Z" }], [p("9", "Z", false)]);
-    expect(r.opcoes).toEqual([{ value: "9", label: "9 - Z (saiu)" }]);
+    expect(r.opcoes).toEqual([{ value: "9", label: "Z (saiu)", aliases: ["9"] }]);
   });
 
-  it("apelidos entram na opção sem repetir valor nem rótulo e no máximo 20", () => {
+  it("o código vira o 1º apelido; apelidos não repetem o rótulo e são no máximo 20", () => {
     const muitos = Array.from({ length: 30 }, (_, i) => `Apelido ${i}`);
-    const r = aplicarParceirosNasOpcoes([], [p("5", "Cinco", true, ["5", "5 - Cinco", "Cinquinho", ...muitos])]);
+    const r = aplicarParceirosNasOpcoes([], [p("5", "Cinco", true, ["5", "Cinco", "Cinquinho", ...muitos])]);
     const a = r.opcoes[0]?.aliases ?? [];
-    expect(a[0]).toBe("Cinquinho");
+    expect(a[0]).toBe("5");
+    expect(a[1]).toBe("Cinquinho");
     expect(a).toHaveLength(20);
-    expect(a).not.toContain("5");
+    expect(a.filter((x) => x === "5")).toHaveLength(1);
+    expect(a).not.toContain("Cinco");
   });
 
   it("já em dia não conta como mudança", () => {
-    const r = aplicarParceirosNasOpcoes([{ value: "2", label: "2 - B" }], [p("2", "B")]);
+    const r = aplicarParceirosNasOpcoes([{ value: "2", label: "B", aliases: ["2"] }], [p("2", "B")]);
     expect(r).toMatchObject({ criadas: 0, renomeadas: 0 });
   });
 });

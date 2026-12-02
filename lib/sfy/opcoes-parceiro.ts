@@ -47,15 +47,21 @@ function normaliza(t: string): string {
 }
 
 export function rotuloDaOpcao(p: Pick<ParceiroParaOpcao, "codigo" | "nome" | "ativo">): string {
-  const base = `${p.codigo} - ${p.nome.trim()}`;
+  // Pedido da Mariana (02/12/2026): a lista mostra só o NOME; o código continua como valor e como apelido.
+  const base = p.nome.trim();
   const rotulo = p.ativo ? base : `${base} (saiu)`;
   return rotulo.slice(0, 200);
 }
 
 /** Apelidos que cabem na opção: sem repetir o valor nem o rótulo, no máximo 20, cada um de 1 a 80 letras. */
 function apelidosDaOpcao(p: ParceiroParaOpcao, rotulo: string, existentes: string[]): string[] {
-  const vistos = new Set([normaliza(p.codigo), normaliza(rotulo)]);
+  const vistos = new Set([normaliza(rotulo)]);
   const saida: string[] = [];
+  // O código entra como apelido: quem digita "1505" na busca continua achando o parceiro.
+  if (!existentes.some((a) => normaliza(a) === normaliza(p.codigo))) {
+    vistos.add(normaliza(p.codigo));
+    saida.push(p.codigo);
+  }
   for (const a of [...existentes, ...(p.apelidos ?? [])]) {
     const limpo = a.trim().slice(0, 80);
     const n = normaliza(limpo);
