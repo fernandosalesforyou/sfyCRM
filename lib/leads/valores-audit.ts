@@ -51,6 +51,7 @@ export const CAMPOS_TIPADOS_SEM_PII = [
   "owner_user_id",
   "owner_agent_id",
   "expected_close_date",
+  "closed_at",
 ] as const;
 
 export interface ValorAntesDepois {

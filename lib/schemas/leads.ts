@@ -299,6 +299,15 @@ export const updateLeadSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  /**
+   * sfy (Climabrisa): a data de fechamento do negócio JÁ FECHADO (ganho ou perdido). Para a
+   * Climabrisa ela é a data do faturamento, que nem sempre é o dia em que o card foi movido.
+   * Só data (AAAA-MM-DD); o handler recusa em negócio aberto.
+   */
+  closed_at: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   tags: z.array(z.string()).optional(),
   custom_fields: z.record(z.string(), z.unknown()).optional(),
 });

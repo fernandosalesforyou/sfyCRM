@@ -6,7 +6,7 @@
  * (ver `lib/sfy/filtros-do-funil.ts`), então funciona mesmo nos funis com o histórico inteiro.
  * Só aparece no funil que tem os campos `supervisor` ou `parceiro_responsavel`.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { LeadFilters } from "@/lib/kanban/filters";
 
@@ -40,6 +40,13 @@ export function FiltrosClimabrisa({
     return { supervisores: opcoes("supervisor"), parceiros: opcoes("parceiro_responsavel") };
   }, [settings]);
 
+  const rotuloDoFiltro = parceiros.find((o) => o.value === filters.parceiro)?.label ?? "";
+  const [textoParceiro, setTextoParceiro] = useState(rotuloDoFiltro);
+  useEffect(() => {
+    if (!filters.parceiro) setTextoParceiro("");
+    else if (rotuloDoFiltro) setTextoParceiro(rotuloDoFiltro);
+  }, [filters.parceiro, rotuloDoFiltro]);
+
   if (supervisores.length === 0 && parceiros.length === 0) return null;
 
   const muda = (parcial: Partial<LeadFilters>) => onChange({ ...filters, ...parcial });
@@ -67,18 +74,30 @@ export function FiltrosClimabrisa({
       {parceiros.length > 0 && (
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
           Parceiro
-          <select
+          {/* Digita parte do nome (ou o código) e escolhe: com 120+ parceiros, rolar uma lista não serve. */}
+          <input
+            type="search"
+            list="sfy-parceiros-do-funil"
+            placeholder="Digite o nome do parceiro"
             className={`${estiloCampo} min-w-56 max-w-72`}
-            value={filters.parceiro ?? ""}
-            onChange={(e) => muda({ parceiro: e.target.value || undefined })}
-          >
-            <option value="">Todos</option>
+            value={textoParceiro}
+            onChange={(e) => {
+              const texto = e.target.value;
+              setTextoParceiro(texto);
+              const n = texto.trim().toLowerCase();
+              if (!n) {
+                if (filters.parceiro) muda({ parceiro: undefined });
+                return;
+              }
+              const achado = parceiros.find((o) => o.label.toLowerCase() === n || o.value === texto.trim());
+              if (achado && achado.value !== filters.parceiro) muda({ parceiro: achado.value });
+            }}
+          />
+          <datalist id="sfy-parceiros-do-funil">
             {parceiros.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+              <option key={o.value} value={o.label} />
             ))}
-          </select>
+          </datalist>
         </label>
       )}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">

@@ -17,6 +17,7 @@ const ROTA = "/api/v1/sfy/permissoes-do-membro";
 interface Permissao {
   user_id: string;
   ver_todos_os_leads: boolean;
+  edita_so_os_seus?: boolean;
 }
 
 export function useSfyPermissoesDoMembro(habilitado: boolean) {
@@ -40,10 +41,11 @@ export function SfyVerTodosDoMembro({
   const qc = useQueryClient();
   const { data } = useSfyPermissoesDoMembro(true);
   const ligado = data?.some((p) => p.user_id === userId && p.ver_todos_os_leads) ?? false;
+  const soOsSeus = data?.some((p) => p.user_id === userId && p.edita_so_os_seus) ?? false;
 
   const mudar = useMutation({
-    mutationFn: (ver_todos_os_leads: boolean) =>
-      apiClient.put(ROTA, { user_id: userId, ver_todos_os_leads }),
+    mutationFn: (mudanca: { ver_todos_os_leads?: boolean; edita_so_os_seus?: boolean }) =>
+      apiClient.put(ROTA, { user_id: userId, ...mudanca }),
     onSuccess: () => {
       toast.success(t("Permissão atualizada."));
       void qc.invalidateQueries({ queryKey: CHAVE });
@@ -52,19 +54,37 @@ export function SfyVerTodosDoMembro({
   });
 
   if (!podeEditar) {
-    return ligado ? <div className="mt-1 text-xs text-muted-foreground">{t("Vê todos os leads")}</div> : null;
+    return (
+      <>
+        {ligado && <div className="mt-1 text-xs text-muted-foreground">{t("Vê todos os leads")}</div>}
+        {soOsSeus && <div className="mt-1 text-xs text-muted-foreground">{t("Edita só os seus")}</div>}
+      </>
+    );
   }
 
   return (
-    <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <input
-        type="checkbox"
-        checked={ligado}
-        disabled={mudar.isPending || data === undefined}
-        aria-label={`${t("Vê todos os leads")}: ${rotulo}`}
-        onChange={(e) => mudar.mutate(e.target.checked)}
-      />
-      {t("Vê todos os leads")}
-    </label>
+    <>
+      <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={ligado}
+          disabled={mudar.isPending || data === undefined}
+          aria-label={`${t("Vê todos os leads")}: ${rotulo}`}
+          onChange={(e) => mudar.mutate({ ver_todos_os_leads: e.target.checked })}
+        />
+        {t("Vê todos os leads")}
+      </label>
+      {/* sfy (5016): perfil comercial — vê todos, mas só altera os negócios dos quais é responsável. */}
+      <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={soOsSeus}
+          disabled={mudar.isPending || data === undefined}
+          aria-label={`${t("Edita só os seus")}: ${rotulo}`}
+          onChange={(e) => mudar.mutate({ edita_so_os_seus: e.target.checked })}
+        />
+        {t("Edita só os seus")}
+      </label>
+    </>
   );
 }

@@ -29,7 +29,8 @@ export const dynamic = "force-dynamic";
 const permissaoSchema = z
   .object({
     user_id: z.string().uuid(),
-    ver_todos_os_leads: z.boolean(),
+    ver_todos_os_leads: z.boolean().optional(),
+    edita_so_os_seus: z.boolean().optional(),
   })
   .strict();
 
@@ -41,7 +42,7 @@ export async function GET(): Promise<Response> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("sfy_permissoes_do_membro")
-    .select("user_id, ver_todos_os_leads")
+    .select("user_id, ver_todos_os_leads, edita_so_os_seus")
     .eq("organization_id", authz.org.orgId);
   if (error) return fail("internal_error", error.message, 500, { requestId });
   return ok(data ?? [], { requestId });
@@ -86,17 +87,23 @@ export async function PUT(req: NextRequest): Promise<Response> {
 
   const { data: anterior } = await admin
     .from("sfy_permissoes_do_membro")
-    .select("ver_todos_os_leads")
+    .select("ver_todos_os_leads, edita_so_os_seus")
     .eq("organization_id", activeOrg.orgId)
     .eq("user_id", input.user_id)
     .maybeSingle();
+  const antes = (anterior ?? {}) as { ver_todos_os_leads?: boolean; edita_so_os_seus?: boolean };
+  const novo = {
+    ver_todos_os_leads: input.ver_todos_os_leads ?? antes.ver_todos_os_leads === true,
+    edita_so_os_seus: input.edita_so_os_seus ?? antes.edita_so_os_seus === true,
+  };
 
   invalidarUsuario(input.user_id);
   const { error: gravarErr } = await admin.from("sfy_permissoes_do_membro").upsert(
     {
       organization_id: activeOrg.orgId,
       user_id: input.user_id,
-      ver_todos_os_leads: input.ver_todos_os_leads,
+      ver_todos_os_leads: novo.ver_todos_os_leads,
+      edita_so_os_seus: novo.edita_so_os_seus,
       updated_at: new Date().toISOString(),
       updated_by: authUser.id,
     },
@@ -115,12 +122,10 @@ export async function PUT(req: NextRequest): Promise<Response> {
     metadata: {
       target_user_id: input.user_id,
       target_role: membro.role,
-      ver_todos_os_leads: {
-        antes: (anterior as { ver_todos_os_leads?: boolean } | null)?.ver_todos_os_leads === true,
-        depois: input.ver_todos_os_leads,
-      },
+      ver_todos_os_leads: { antes: antes.ver_todos_os_leads === true, depois: novo.ver_todos_os_leads },
+      edita_so_os_seus: { antes: antes.edita_so_os_seus === true, depois: novo.edita_so_os_seus },
     },
   });
 
-  return ok({ user_id: input.user_id, ver_todos_os_leads: input.ver_todos_os_leads }, { requestId });
+  return ok({ user_id: input.user_id, ...novo }, { requestId });
 }
