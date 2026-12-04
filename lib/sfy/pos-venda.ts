@@ -35,7 +35,14 @@ export const DIAS_PARA_REPETIR = 30;
 export const MESES_ATE_A_MANUTENCAO = 8;
 export const DIAS_PARA_DESISTIR_DO_LINK = 30;
 
+/** Nota achada na ponte e sem link por este tempo: tratar como transportadora sem rastreio. */
+export const HORAS_ATE_AVISAR_SEM_RASTREIO = 24;
+
 const DIA_MS = 86_400_000;
+
+export function semRastreio(criadoEm: Date, agora: Date): boolean {
+  return agora.getTime() - criadoEm.getTime() >= HORAS_ATE_AVISAR_SEM_RASTREIO * 3_600_000;
+}
 
 export function somaDias(d: Date, dias: number): Date {
   return new Date(d.getTime() + dias * DIA_MS);
