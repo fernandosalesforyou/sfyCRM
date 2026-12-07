@@ -71,6 +71,10 @@ export interface LeadFilters {
   supervisor?: string;
   /** sfy (Climabrisa): campo `parceiro_responsavel` do negócio. */
   parceiro?: string;
+  /** sfy (Climabrisa, pedidos 14 e 17): campos `categoria`, `status_lead` e `tipo_lead` do negócio. */
+  categoriaDoNegocio?: string;
+  statusDoLead?: string;
+  tipoDoLead?: string;
   /** sfy (Climabrisa): criado a partir de (AAAA-MM-DD), inclusive. */
   de?: string;
   /** sfy (Climabrisa): criado até (AAAA-MM-DD), inclusive. */
@@ -116,6 +120,9 @@ export function filtrosSfyParaConsulta(f: LeadFilters): string {
   const p = new URLSearchParams();
   if (f.supervisor) p.set("sup", f.supervisor);
   if (f.parceiro) p.set("parc", f.parceiro);
+  if (f.categoriaDoNegocio) p.set("cg", f.categoriaDoNegocio);
+  if (f.statusDoLead) p.set("sl", f.statusDoLead);
+  if (f.tipoDoLead) p.set("tl", f.tipoDoLead);
   if (f.de) p.set("de", f.de);
   if (f.ate) p.set("ate", f.ate);
   return p.toString();
@@ -151,6 +158,9 @@ export function filtersFromParams(
     lostCategory: sp.get("categoria") ?? undefined,
     supervisor: sp.get("sup") ?? undefined,
     parceiro: sp.get("parc") ?? undefined,
+    categoriaDoNegocio: sp.get("cg") ?? undefined,
+    statusDoLead: sp.get("sl") ?? undefined,
+    tipoDoLead: sp.get("tl") ?? undefined,
     de: diaValido(sp.get("de")),
     ate: diaValido(sp.get("ate")),
   };
@@ -170,6 +180,9 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.lostCategory) p.set("categoria", f.lostCategory);
   if (f.supervisor) p.set("sup", f.supervisor);
   if (f.parceiro) p.set("parc", f.parceiro);
+  if (f.categoriaDoNegocio) p.set("cg", f.categoriaDoNegocio);
+  if (f.statusDoLead) p.set("sl", f.statusDoLead);
+  if (f.tipoDoLead) p.set("tl", f.tipoDoLead);
   if (f.de) p.set("de", f.de);
   if (f.ate) p.set("ate", f.ate);
   return p.toString();
@@ -276,6 +289,9 @@ export function applyFilters(
     }
     if (f.supervisor && String(l.custom_fields?.supervisor ?? "") !== f.supervisor) return false;
     if (f.parceiro && String(l.custom_fields?.parceiro_responsavel ?? "") !== f.parceiro) return false;
+    if (f.categoriaDoNegocio && String(l.custom_fields?.categoria ?? "") !== f.categoriaDoNegocio) return false;
+    if (f.statusDoLead && String(l.custom_fields?.status_lead ?? "") !== f.statusDoLead) return false;
+    if (f.tipoDoLead && String(l.custom_fields?.tipo_lead ?? "") !== f.tipoDoLead) return false;
     if (f.de && l.created_at.slice(0, 10) < f.de) return false;
     if (f.ate && l.created_at.slice(0, 10) > f.ate) return false;
     if (f.overdueOnly) {
