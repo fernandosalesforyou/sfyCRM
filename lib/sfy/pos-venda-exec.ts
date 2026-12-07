@@ -18,10 +18,11 @@ import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/star
 import { espacarEnvio } from "@/lib/automation/throttle";
 import { env } from "@/lib/env";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
-import { consultarNfe, PonteIndisponivel, type ConsultaNfe } from "@/lib/sfy/microsys";
+import { consultarNfe, datasDeEmissao, PonteIndisponivel, type ConsultaNfe } from "@/lib/sfy/microsys";
 import {
   dentroDoHorarioComercial,
   emailDoCliente,
+  semRastreio,
   montarMensagem,
   normalizaNfe,
   proximaEtapa,
@@ -43,7 +44,7 @@ export interface ResumoDaRodada {
 }
 
 export interface DependenciasDoPosVenda {
-  consulta: (numero: string, serie: string) => Promise<ConsultaNfe>;
+  consulta: (numero: string, serie: string, fechadoEm?: Date | null) => Promise<ConsultaNfe>;
   enviaWhatsapp: (organizationId: string, contactId: string, para: string, m: { modelo: string; valores: Record<string, string>; texto: string }) => Promise<void>;
   enviaEmail: (pedido: { to: string[]; subject: string; text: string; html: string }) => Promise<boolean>;
 }
@@ -87,7 +88,7 @@ const CAMPO_DO_CARIMBO: Record<string, string> = {
 
 export function dependenciasReais(admin: Admin): DependenciasDoPosVenda {
   return {
-    consulta: (numero, serie) => consultarNfe({ url: env.MICROSYS_API_URL, token: env.MICROSYS_API_TOKEN, dominio: env.SFY_DOMINIO_DA_EMPRESA }, numero, serie),
+    consulta: (numero, serie, fechadoEm) => consultarNfe({ url: env.MICROSYS_API_URL, usuario: env.MICROSYS_API_USUARIO, senha: env.MICROSYS_API_SENHA, dominio: env.SFY_DOMINIO_DA_EMPRESA }, numero, serie, new Date(), datasDeEmissao(fechadoEm ?? null, new Date())),
     enviaWhatsapp: async (organizationId, contactId, _para, m) => {
       const canalId = await sessaoProntaParaEnvio(admin, organizationId);
       if (!canalId) throw new Error("sem_canal_de_whatsapp");
@@ -172,10 +173,13 @@ export async function executarPosVenda(
     .not("msg1_em", "is", null).is("entregue_em", null).is("msg2_em", null)
     .or(`ultima_consulta_em.is.null,ultima_consulta_em.lt.${limiteEntrega}`).limit(MAX_CONSULTAS);
   let orcamento = MAX_CONSULTAS;
+  // A consulta imediata leva segundos por nota; o agendador espera 5 min. O resto fica para a próxima rodada.
+  const inicioDasConsultas = Date.now();
   for (const l of [...((aguardando ?? []) as Linha[]), ...((emTransito ?? []) as Linha[])]) {
-    if (orcamento-- <= 0) break;
+    if (orcamento-- <= 0 || Date.now() - inicioDasConsultas > 180_000) break;
     try {
-      const c = await deps.consulta(l.nfe_numero, l.nfe_serie);
+      const { data: negocio } = await admin.from("crm_leads").select("closed_at").eq("id", l.lead_id).maybeSingle();
+      const c = await deps.consulta(l.nfe_numero, l.nfe_serie, negocio?.closed_at ? new Date(negocio.closed_at as string) : null);
       r.consultados += 1;
       const mudanca: Record<string, unknown> = { ultima_consulta_em: agora.toISOString(), ultimo_erro: "", atualizado_em: agora.toISOString() };
       if (c.encontrado) {
@@ -187,6 +191,10 @@ export async function executarPosVenda(
           mudanca.link_valido_ate = c.validoAte?.toISOString() ?? null;
           mudanca.origem_link = "microsys";
         }
+        // Nota achada e sem link depois do prazo = transportadora sem rastreio: sai o aviso sem botão.
+        if (!c.link && l.situacao === "aguardando_link" && semRastreio(paraPedido(l).criado_em, agora)) {
+          mudanca.situacao = "ativa";
+        }
       }
       await admin.from("sfy_pedidos_pos_venda").update(mudanca).eq("id", l.id);
     } catch (e) {
@@ -194,7 +202,7 @@ export async function executarPosVenda(
       await admin.from("sfy_pedidos_pos_venda").update({ ultima_consulta_em: agora.toISOString(), tentativas: l.tentativas + 1, ultimo_erro: motivo, atualizado_em: agora.toISOString() }).eq("id", l.id);
       r.falhas.push(motivo);
       // Limite, token recusado ou ponte parada: insistir só piora. Para a rodada de consultas.
-      if (["ponte_limite_de_consultas", "ponte_recusou_o_token", "ponte_nao_configurada", "ponte_sem_https", "ponte_fora_do_ar", "ponte_demorou"].includes(motivo)) break;
+      if (["ponte_limite_de_consultas", "ponte_recusou_o_token", "ponte_falta_aceite", "posto_indisponivel", "posto_demorou", "posto_msysapi_indisponivel", "ponte_nao_configurada", "ponte_sem_https", "ponte_fora_do_ar", "ponte_demorou"].includes(motivo)) break;
     }
   }
 

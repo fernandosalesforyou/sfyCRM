@@ -471,7 +471,8 @@ const schema = z.object({
    * Vazio = pós-venda não consulta nada (o cron só avisa e segue).
    */
   MICROSYS_API_URL: z.string().optional().default(""),
-  MICROSYS_API_TOKEN: z.string().optional().default(""),
+  MICROSYS_API_USUARIO: z.string().optional().default(""),
+  MICROSYS_API_SENHA: z.string().optional().default(""),
   // Domínio da empresa (sem https): único aceito no link de rastreio e excluído como e-mail de cliente.
   SFY_DOMINIO_DA_EMPRESA: z.string().optional().default(""),
 
