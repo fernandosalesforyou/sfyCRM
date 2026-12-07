@@ -39,6 +39,26 @@ const cfg = (...respostas: Response[]) => ({
   dominio: "empresa.test",
   fetchImpl: (async () => respostas.shift()!) as unknown as typeof fetch,
 });
+
+/** Posto falso: 404 na base publicada, aceita o pedido e responde cifrado. */
+function posto(resposta: object) {
+  let id = "";
+  return {
+    ...cfg(),
+    intervaloMs: 1,
+    fetchImpl: (async (_url: string, init: RequestInit) => {
+      const corpo = JSON.parse(String(init.body ?? "{}"));
+      if (!corpo.acao) return json(404, { erro: "NOTA_INDISPONIVEL" });
+      if (corpo.acao === "pedirImediata") {
+        id = corpo.id;
+        return json(200, { confirmado: true, id, expira: Date.now() + 60_000 });
+      }
+      const base = ["/v1/notas", "consulta-imediata-v1", ORIGEM, "u"];
+      const r = fechar(derivarChave(SENHA, base), Buffer.from(JSON.stringify(resposta)), [...base, id, "resposta"]);
+      return json(200, { estado: "respondida", resposta: r });
+    }) as unknown as typeof fetch,
+  };
+}
 const resumo = (extra: object) => ({ id: ID, acesso: "link", expiraEm: AGORA.getTime() + 1000, servidorEm: AGORA.getTime(), foto: extra });
 
 describe("ponte do Microsys", () => {
@@ -63,8 +83,17 @@ describe("ponte do Microsys", () => {
   });
 
   it("nota indisponível ou de outro número não é achada", async () => {
-    expect((await consultarNfe(cfg(json(404, {})), "123")).encontrado).toBe(false);
+    expect((await consultarNfe(posto({ erro: "NOTA_INDISPONIVEL_NA_MSYSAPI" }), "123")).encontrado).toBe(false);
     expect((await consultarNfe(cfg(json(200, envelope({ numeroNfe: 999 }))), "123")).encontrado).toBe(false);
+  });
+
+  it("fora da base publicada, busca no posto; ERP fora do ar vira motivo", async () => {
+    expect(await consultarNfe(posto({ registro: { numeroNota: 5580, numeroNfe: 123, serieNfe: 2, link: null } }), "123", "2")).toMatchObject({
+      encontrado: true,
+      link: null,
+      vendaNumero: "5580",
+    });
+    await expect(consultarNfe(posto({ erro: "MSYSAPI_INDISPONIVEL" }), "123")).rejects.toThrow("posto_msysapi_indisponivel");
   });
 
   it("erros viram motivos claros", async () => {

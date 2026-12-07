@@ -199,7 +199,7 @@ export async function executarPosVenda(
       await admin.from("sfy_pedidos_pos_venda").update({ ultima_consulta_em: agora.toISOString(), tentativas: l.tentativas + 1, ultimo_erro: motivo, atualizado_em: agora.toISOString() }).eq("id", l.id);
       r.falhas.push(motivo);
       // Limite, token recusado ou ponte parada: insistir só piora. Para a rodada de consultas.
-      if (["ponte_limite_de_consultas", "ponte_recusou_o_token", "ponte_falta_aceite", "ponte_nao_configurada", "ponte_sem_https", "ponte_fora_do_ar", "ponte_demorou"].includes(motivo)) break;
+      if (["ponte_limite_de_consultas", "ponte_recusou_o_token", "ponte_falta_aceite", "posto_indisponivel", "posto_demorou", "posto_msysapi_indisponivel", "ponte_nao_configurada", "ponte_sem_https", "ponte_fora_do_ar", "ponte_demorou"].includes(motivo)) break;
     }
   }
 

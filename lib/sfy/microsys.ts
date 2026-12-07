@@ -3,14 +3,16 @@
  * ("Central de Clientes", referência 0.11.0-r3).
  *
  * Protocolo: `POST /v1/notas` com Basic devolve a ficha da nota CIFRADA (AES-256-GCM, chaves
- * derivadas por HKDF da senha do acesso). A ficha traz o link do Rastreio Brisa; a situação e a
+ * derivadas por HKDF da senha do acesso). Nota fora da base publicada (o caso comum) é buscada na
+ * "consulta imediata": um pedido cifrado que o posto da empresa responde em alguns segundos.
+ * A ficha traz o link do Rastreio Brisa; a situação e a
  * entrega vêm do resumo público do próprio link (`GET /api/resultados/{id}`, sem credencial).
  *
  * Dados pessoais da ficha (nome, CNPJ, e-mail, WhatsApp) são IGNORADOS de propósito: o contato é
  * sempre o do CRM. O link só é aceito se for https e do domínio da empresa
  * (SFY_DOMINIO_DA_EMPRESA): um erro (ou invasão) da ponte nunca faz o CRM mandar link estranho.
  */
-import { createDecipheriv, hkdfSync } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 
 export interface ConsultaNfe {
@@ -37,6 +39,8 @@ export interface ConfigDaPonte {
   dominio: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Espera entre as leituras da consulta imediata. */
+  intervaloMs?: number;
 }
 
 const NAO_ACHADA: ConsultaNfe = { encontrado: false, link: null, validoAte: null, situacao: "", entregueEm: null, vendaNumero: "" };
@@ -138,6 +142,59 @@ export function lerResumo(corpo: unknown, id: string, agora: Date): Resumo | nul
   return { validoAte: expira, situacao: SITUACOES[codigo] ?? "", entregueEm };
 }
 
+function conferirStatus(status: number): void {
+  if (status === 429) throw new PonteIndisponivel("ponte_limite_de_consultas");
+  if (status === 401) throw new PonteIndisponivel("ponte_recusou_o_token");
+  if (status === 403) throw new PonteIndisponivel("ponte_falta_aceite");
+  if (status === 503) throw new PonteIndisponivel("posto_indisponivel");
+  if (status < 200 || status >= 300) throw new PonteIndisponivel(`ponte_http_${status}`);
+}
+
+/**
+ * Busca a nota no ERP, pelo posto. Só LEITURA: nunca pede emissão de link (`gerarLinkRastreio`).
+ * `null` = o ERP não tem nota faturada com esse número.
+ */
+async function consultaImediata(
+  cfg: ConfigDaPonte,
+  origem: string,
+  pedir: (corpo: object) => Promise<Response>,
+  filtros: object,
+): Promise<Obj | null> {
+  const base = ["/v1/notas", "consulta-imediata-v1", origem, cfg.usuario];
+  const chave = derivarChave(cfg.senha, base);
+  const id = randomUUID();
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", chave, iv);
+  c.setAAD(Buffer.from(JSON.stringify([...base, id, "pedido"])));
+  const cifra = Buffer.concat([c.update(JSON.stringify(filtros)), c.final(), c.getAuthTag()]);
+
+  const aceito = await pedir({ acao: "pedirImediata", id, iv: iv.toString("base64url"), cifra: cifra.toString("base64url") });
+  if (aceito.status === 409) throw new PonteIndisponivel("ponte_fila_ocupada");
+  conferirStatus(aceito.status);
+  const expira = Number(obj(await aceito.json().catch(() => null)).expira) || Date.now() + 60_000;
+  const limite = Math.min(expira, Date.now() + 60_000);
+
+  while (Date.now() < limite) {
+    await new Promise((r) => setTimeout(r, cfg.intervaloMs ?? 1500));
+    const leitura = await pedir({ acao: "lerImediata", id });
+    conferirStatus(leitura.status);
+    const corpo = obj(await leitura.json().catch(() => null));
+    if (corpo.estado !== "respondida") continue;
+    let dados: Obj;
+    try {
+      const r = obj(corpo.resposta);
+      dados = obj(JSON.parse(abrir(chave, r.iv, r.cifra, [...base, id, "resposta"]).toString("utf8")));
+    } catch {
+      throw new PonteIndisponivel("ponte_resposta_invalida");
+    }
+    const erro = texto(dados.erro);
+    if (erro.startsWith("NOTA_")) return null;
+    if (erro) throw new PonteIndisponivel(`posto_${erro.toLowerCase()}`.slice(0, 80));
+    return obj(dados.registro);
+  }
+  throw new PonteIndisponivel("posto_demorou");
+}
+
 export async function consultarNfe(cfg: ConfigDaPonte, numero: string, serie = "", agora: Date = new Date()): Promise<ConsultaNfe> {
   if (!cfg.url || !cfg.usuario || !cfg.senha || !cfg.dominio) throw new PonteIndisponivel("ponte_nao_configurada");
   const origem = cfg.url.replace(/\/+$/, "");
@@ -155,30 +212,35 @@ export async function consultarNfe(cfg: ConfigDaPonte, numero: string, serie = "
     }
   };
 
-  const res = await chamar(`${origem}/v1/notas`, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${cfg.usuario}:${cfg.senha}`).toString("base64")}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ numeroNota, tipoNumero: "nfe", dataEmissao: null }),
-  });
-  if (res.status === 404) return NAO_ACHADA;
+  const pedir = (corpo: object) =>
+    chamar(`${origem}/v1/notas`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${cfg.usuario}:${cfg.senha}`).toString("base64")}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(corpo),
+    });
+  const filtros = { numeroNota, tipoNumero: "nfe", dataEmissao: null };
+
+  const res = await pedir(filtros);
   // Mais de uma nota com o mesmo número: não adivinhar qual é a do cliente.
   if (res.status === 409) return NAO_ACHADA;
-  if (res.status === 429) throw new PonteIndisponivel("ponte_limite_de_consultas");
-  if (res.status === 401) throw new PonteIndisponivel("ponte_recusou_o_token");
-  if (res.status === 403) throw new PonteIndisponivel("ponte_falta_aceite");
-  if (!res.ok) throw new PonteIndisponivel(`ponte_http_${res.status}`);
-
   let ficha: Obj;
-  try {
-    const envelope = obj(await res.json());
-    if (envelope.numeroNota !== numeroNota) throw new Error("numero");
-    ficha = decifrarFicha(envelope, origem, cfg.usuario, cfg.senha);
-  } catch {
-    throw new PonteIndisponivel("ponte_resposta_invalida");
+  if (res.status === 404) {
+    const imediata = await consultaImediata(cfg, origem, pedir, filtros);
+    if (!imediata) return NAO_ACHADA;
+    ficha = imediata;
+  } else {
+    conferirStatus(res.status);
+    try {
+      const envelope = obj(await res.json());
+      if (envelope.numeroNota !== numeroNota) throw new Error("numero");
+      ficha = decifrarFicha(envelope, origem, cfg.usuario, cfg.senha);
+    } catch {
+      throw new PonteIndisponivel("ponte_resposta_invalida");
+    }
   }
   // A ficha tem de ser desta NF-e (e série, quando informada).
   const nfe = texto(ficha.numeroNfe).replace(/^0+/, "");
