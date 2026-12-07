@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { NegociosLigados } from "@/components/sfy/NegociosLigados";
 import { ROLE_RANK } from "@/lib/auth/types";
 
 interface Props {
@@ -244,6 +245,11 @@ export function CompanyDetailClient({ id }: Props) {
               })}
             </ul>
           )}
+        </Card>
+
+        {/* sfy (Climabrisa, pedido 18): os negócios dos contatos desta empresa. */}
+        <Card className="space-y-2 p-4 md:col-span-2">
+          <NegociosLigados companyId={id} />
         </Card>
 
         <Card className="space-y-2 p-4 md:col-span-2">

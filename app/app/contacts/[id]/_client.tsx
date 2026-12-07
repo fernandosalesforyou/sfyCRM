@@ -59,6 +59,8 @@ import { DialButton } from "@/components/voice/DialButton";
 import { ListaDeLinks } from "@/components/contacts/ListaDeLinks";
 import { AcessosMcpDoContato } from "@/components/contacts/AcessosMcpDoContato";
 import { linksParaExibir } from "@/lib/leads/links-de-contato";
+import { EmpresaDoNegocio } from "@/components/kanban/EmpresaDoNegocio";
+import { NegociosLigados } from "@/components/sfy/NegociosLigados";
 
 interface Props {
   contactId: string;
@@ -413,7 +415,12 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           {isAdmin && <TabsTrigger value="lgpd">LGPD</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="overview" className="mt-4">
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          {/* sfy (Climabrisa, pedido 18): a empresa do contato e os negócios dele, à vista. */}
+          <EmpresaDoNegocio contactId={contactId} podeEditar titulo={t("Empresa")} />
+          <Card className="p-4">
+            <NegociosLigados contactId={contactId} />
+          </Card>
           <Card className="p-4">
             <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
               <div>

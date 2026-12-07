@@ -1,0 +1,88 @@
+"use client";
+/**
+ * sfy (Climabrisa, pedido 18) — lista dos negócios de um contato ou de uma empresa, para as telas
+ * de contato e de empresa. Abertos primeiro. Cada linha abre a ficha do negócio.
+ */
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+
+import { useT } from "@/hooks/i18n/useT";
+import { apiClient } from "@/lib/api/client";
+
+interface Negocio {
+  id: string;
+  title: string;
+  status: "open" | "won" | "lost" | string;
+  value_cents: number | null;
+  currency: string | null;
+  created_at: string;
+  closed_at: string | null;
+  funil: string;
+  etapa: string;
+}
+
+const dia = (iso: string) =>
+  new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(
+    new Date(iso),
+  );
+
+export function NegociosLigados({ contactId, companyId }: { contactId?: string | null; companyId?: string | null }) {
+  const t = useT();
+  const alvo = contactId ? `contato=${contactId}` : companyId ? `empresa=${companyId}` : null;
+  const q = useQuery({
+    queryKey: ["sfy", "negocios-ligados", alvo],
+    enabled: !!alvo,
+    queryFn: async () =>
+      (await apiClient.get<{ data: { negocios: Negocio[] } }>(`/api/v1/sfy/negocios-ligados?${alvo}`)).data.negocios,
+  });
+  if (!alvo) return null;
+  const negocios = q.data ?? [];
+  const abertos = negocios.filter((n) => n.status === "open").length;
+  const rotulo = (s: string) => (s === "open" ? t("Em aberto") : s === "won" ? t("Ganho") : s === "lost" ? t("Perdido") : s);
+  const cor = (s: string) =>
+    s === "open" ? "bg-sky-100 text-sky-800" : s === "won" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800";
+
+  return (
+    <div className="space-y-2" data-testid="negocios-ligados">
+      <h2 className="font-medium">
+        {t("Negócios")}{" "}
+        <span className="text-sm font-normal text-muted-foreground">
+          {q.isLoading ? "" : `(${negocios.length}${abertos ? `, ${abertos} ${t("em aberto")}` : ""})`}
+        </span>
+      </h2>
+      {q.isLoading ? (
+        <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
+      ) : negocios.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("Nenhum negócio ligado.")}</p>
+      ) : (
+        <ul className="divide-y rounded-md border text-sm">
+          {negocios.map((n) => (
+            <li key={n.id}>
+              <Link href={`/app/leads/${n.id}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-muted">
+                <span className="min-w-0">
+                  <span className="font-medium">{n.title}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {n.funil}
+                    {n.etapa ? ` · ${n.etapa}` : ""}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {n.value_cents ? (
+                    <span className="tabular-nums">
+                      {(n.value_cents / 100).toLocaleString("pt-BR", { style: "currency", currency: n.currency || "BRL" })}
+                    </span>
+                  ) : null}
+                  <span>
+                    {t("Criado em")} {dia(n.created_at)}
+                  </span>
+                  <span className={`rounded px-1.5 py-0.5 font-medium ${cor(n.status)}`}>{rotulo(n.status)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

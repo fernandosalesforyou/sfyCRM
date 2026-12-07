@@ -186,6 +186,24 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (error) return fail("internal_error", error.message, 500, { requestId });
   }
 
+  // Pedido 9: o título dos negócios deste contato acompanha o nome da empresa.
+  const { data: emp } = await admin
+    .from("companies")
+    .select("trade_name, legal_name")
+    .eq("organization_id", org)
+    .eq("id", empresaId!)
+    .maybeSingle();
+  const nomeDaEmpresa = ((emp as { trade_name?: string | null; legal_name?: string | null } | null)?.trade_name ||
+    (emp as { legal_name?: string | null } | null)?.legal_name ||
+    "").trim();
+  if (nomeDaEmpresa.length >= 2) {
+    await admin
+      .from("crm_leads")
+      .update({ title: nomeDaEmpresa.slice(0, 200) })
+      .eq("organization_id", org)
+      .eq("contact_id", c.id);
+  }
+
   await audit({
     action: "sfy.contact_company_linked",
     actorUserId: authz.user.id,

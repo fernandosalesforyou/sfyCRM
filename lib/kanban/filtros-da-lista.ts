@@ -34,6 +34,9 @@ export interface FiltrosDaLista {
   /** sfy (Climabrisa): supervisor, parceiro e período, aplicados na rota (`lib/sfy/filtros-do-funil.ts`). */
   sup?: string;
   parc?: string;
+  cg?: string;
+  sl?: string;
+  tl?: string;
   de?: string;
   ate?: string;
 }
@@ -45,6 +48,9 @@ export function filtrosDaLista(f: LeadFilters): FiltrosDaLista {
   if (f.status && f.status !== "all") out.status = f.status;
   if (f.supervisor) out.sup = f.supervisor;
   if (f.parceiro) out.parc = f.parceiro;
+  if (f.categoriaDoNegocio) out.cg = f.categoriaDoNegocio;
+  if (f.statusDoLead) out.sl = f.statusDoLead;
+  if (f.tipoDoLead) out.tl = f.tipoDoLead;
   if (f.de) out.de = f.de;
   if (f.ate) out.ate = f.ate;
   return out;
@@ -62,6 +68,9 @@ export function paramsDosFiltrosDaLista(f: FiltrosDaLista): string {
   if (f.status) p.set("status", f.status);
   if (f.sup) p.set("sup", f.sup);
   if (f.parc) p.set("parc", f.parc);
+  if (f.cg) p.set("cg", f.cg);
+  if (f.sl) p.set("sl", f.sl);
+  if (f.tl) p.set("tl", f.tl);
   if (f.de) p.set("de", f.de);
   if (f.ate) p.set("ate", f.ate);
   return p.toString();

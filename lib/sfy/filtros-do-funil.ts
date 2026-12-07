@@ -22,7 +22,7 @@ function diaSeguinte(dia: string): string {
 }
 
 export function temFiltrosSfy(sp: URLSearchParams): boolean {
-  return ["sup", "parc", "de", "ate"].some((k) => !!sp.get(k));
+  return ["sup", "parc", "cg", "sl", "tl", "de", "ate"].some((k) => !!sp.get(k));
 }
 
 export function aplicarFiltrosSfy<T>(consulta: T, sp: URLSearchParams): T {
@@ -33,6 +33,13 @@ export function aplicarFiltrosSfy<T>(consulta: T, sp: URLSearchParams): T {
   const ate = sp.get("ate");
   if (sup) q = q.eq("custom_fields->>supervisor", sup);
   if (parc) q = q.eq("custom_fields->>parceiro_responsavel", parc);
+  // Pedidos 14 e 17: categoria (Climabrisa x Agro), status do lead e tipo do lead.
+  const cg = sp.get("cg")?.trim();
+  const sl = sp.get("sl")?.trim();
+  const tl = sp.get("tl")?.trim();
+  if (cg) q = q.eq("custom_fields->>categoria", cg);
+  if (sl) q = q.eq("custom_fields->>status_lead", sl);
+  if (tl) q = q.eq("custom_fields->>tipo_lead", tl);
   if (de && DIA.test(de)) q = q.gte("created_at", `${de}T00:00:00${FUSO}`);
   if (ate && DIA.test(ate)) q = q.lt("created_at", `${diaSeguinte(ate)}T00:00:00${FUSO}`);
   return q as unknown as T;

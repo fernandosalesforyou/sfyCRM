@@ -31,13 +31,19 @@ export function FiltrosClimabrisa({
   onChange: (f: LeadFilters) => void;
   settings: unknown;
 }) {
-  const { supervisores, parceiros } = useMemo(() => {
+  const { supervisores, parceiros, categorias, statusDoLead, tiposDoLead } = useMemo(() => {
     const campos = ((settings as { fields?: Campo[] } | null)?.fields ?? []) as Campo[];
     const opcoes = (k: string) =>
       [...(campos.find((c) => c.key === k)?.options ?? [])].sort((a, b) =>
         a.label.localeCompare(b.label, "pt-BR"),
       );
-    return { supervisores: opcoes("supervisor"), parceiros: opcoes("parceiro_responsavel") };
+    return {
+      supervisores: opcoes("supervisor"),
+      parceiros: opcoes("parceiro_responsavel"),
+      categorias: opcoes("categoria"),
+      statusDoLead: opcoes("status_lead"),
+      tiposDoLead: opcoes("tipo_lead"),
+    };
   }, [settings]);
 
   const rotuloDoFiltro = parceiros.find((o) => o.value === filters.parceiro)?.label ?? "";
@@ -50,7 +56,35 @@ export function FiltrosClimabrisa({
   if (supervisores.length === 0 && parceiros.length === 0) return null;
 
   const muda = (parcial: Partial<LeadFilters>) => onChange({ ...filters, ...parcial });
-  const ativo = !!(filters.supervisor || filters.parceiro || filters.de || filters.ate);
+  const ativo = !!(
+    filters.supervisor ||
+    filters.parceiro ||
+    filters.categoriaDoNegocio ||
+    filters.statusDoLead ||
+    filters.tipoDoLead ||
+    filters.de ||
+    filters.ate
+  );
+  const seletor = (
+    rotulo: string,
+    opcoes: Opcao[],
+    valor: string | undefined,
+    aoMudar: (v: string | undefined) => void,
+    todos: string,
+  ) =>
+    opcoes.length > 0 ? (
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+        {rotulo}
+        <select className={estiloCampo} value={valor ?? ""} onChange={(e) => aoMudar(e.target.value || undefined)}>
+          <option value="">{todos}</option>
+          {opcoes.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
 
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 px-3 py-2">
@@ -100,6 +134,9 @@ export function FiltrosClimabrisa({
           </datalist>
         </label>
       )}
+      {seletor("Categoria", categorias, filters.categoriaDoNegocio, (v) => muda({ categoriaDoNegocio: v }), "Todas")}
+      {seletor("Status do lead", statusDoLead, filters.statusDoLead, (v) => muda({ statusDoLead: v }), "Todos")}
+      {seletor("Tipo do lead", tiposDoLead, filters.tipoDoLead, (v) => muda({ tipoDoLead: v }), "Todos")}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Criado de
         <input
@@ -124,7 +161,17 @@ export function FiltrosClimabrisa({
         <button
           type="button"
           className="h-8 rounded-md px-3 text-sm font-medium text-primary hover:underline"
-          onClick={() => muda({ supervisor: undefined, parceiro: undefined, de: undefined, ate: undefined })}
+          onClick={() =>
+            muda({
+              supervisor: undefined,
+              parceiro: undefined,
+              categoriaDoNegocio: undefined,
+              statusDoLead: undefined,
+              tipoDoLead: undefined,
+              de: undefined,
+              ate: undefined,
+            })
+          }
         >
           Limpar
         </button>

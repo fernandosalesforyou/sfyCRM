@@ -14,6 +14,7 @@ import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
 import { useEditLead } from "@/hooks/kanban/useUpdateLead";
 import { EmpresaDoNegocio } from "./EmpresaDoNegocio";
+import { origemLegivel } from "@/lib/sfy/origem-legivel";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
 import { ConversaNoDossie } from "./ConversaNoDossie";
 import { EscreverEmailDoUsuario } from "./EscreverEmailDoUsuario";
@@ -241,6 +242,17 @@ export function LeadDossier({
             {t("Criado em")} {new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.created_at))}
           </span>
           <DataDeFechamento lead={lead} pipelineId={pipelineId} podeEditar={!soConsulta} />
+          {/* sfy (pedidos 14 e 16): categoria (Climabrisa x Agro) e origem automática, à vista. */}
+          {typeof lead.custom_fields?.categoria === "string" && lead.custom_fields.categoria ? (
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900" data-testid="categoria-do-negocio" title={t("Categoria (mude em Editar campos)")}>
+              {lead.custom_fields.categoria}
+            </span>
+          ) : null}
+          {origemLegivel(lead.source, lead.source_metadata) ? (
+            <span className="text-text-muted" data-testid="origem-automatica">
+              {t("Origem automática")}: {origemLegivel(lead.source, lead.source_metadata)}
+            </span>
+          ) : null}
 
           {!soConsulta && (
             <button
