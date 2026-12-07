@@ -74381,6 +74381,30 @@ as $$
 $$;
 
 -- Por origem: volume e resultado (mesma coorte da função por destino).
+-- sfy 5018 (espelho): a origem em palavras; sem isto a atualização devolvia 'importado' ao relatório.
+create or replace function public.fn_sfy_origem_legivel(p_source text, p_meta jsonb)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case
+    when coalesce(p_source, '') = 'importado' then
+      case
+        when coalesce(nullif(btrim(p_meta->>'fonte_rd'), ''), 'Desconhecido') <> 'Desconhecido'
+          then 'RD Station: ' || btrim(p_meta->>'fonte_rd')
+        when p_meta->>'origem_base' ilike 'RD%' then 'RD Station'
+        when p_meta->>'origem_base' ilike '%venda direta%' then 'Salesforce (venda direta)'
+        when p_meta->>'origem_base' ilike 'SF%' then 'Salesforce (parceiros)'
+        else 'Importado'
+      end
+    when coalesce(p_source, '') = 'webhook'
+         and (p_meta ? 'ad_id' or p_meta ? 'campaign_id' or p_meta->>'utm_source' ilike any (array['%facebook%', '%meta%', '%instagram%', 'fb', 'ig']))
+      then 'Meta Ads (formulário)'
+    else coalesce(nullif(btrim(p_source), ''), '')
+  end
+$$;
+
 create or replace function public.fn_sfy_relatorio_por_origem(
   p_org uuid,
   p_de timestamptz,
@@ -74398,7 +74422,7 @@ language sql stable
 set search_path = public
 as $$
   select
-    coalesce(nullif(btrim(l.source), ''), '') as origem,
+    public.fn_sfy_origem_legivel(l.source, l.source_metadata) as origem,
     coalesce(nullif(btrim(l.currency), ''), '') as moeda,
     count(*) as leads,
     count(*) filter (where l.status = 'won') as ganhos,
