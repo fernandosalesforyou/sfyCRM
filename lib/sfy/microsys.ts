@@ -5,6 +5,7 @@
  * Protocolo: `POST /v1/notas` com Basic devolve a ficha da nota CIFRADA (AES-256-GCM, chaves
  * derivadas por HKDF da senha do acesso). Nota fora da base publicada (o caso comum) é buscada na
  * "consulta imediata": um pedido cifrado que o posto da empresa responde em alguns segundos.
+ * Nota de PESSOA FÍSICA não tem ficha: só o modo "somente link", que exige a data de emissão.
  * A ficha traz o link do Rastreio Brisa; a situação e a
  * entrega vêm do resumo público do próprio link (`GET /api/resultados/{id}`, sem credencial).
  *
@@ -195,7 +196,19 @@ async function consultaImediata(
   throw new PonteIndisponivel("posto_demorou");
 }
 
-export async function consultarNfe(cfg: ConfigDaPonte, numero: string, serie = "", agora: Date = new Date()): Promise<ConsultaNfe> {
+/**
+ * Datas prováveis de emissão a partir do fechamento do negócio (na Climabrisa, fechamento =
+ * faturamento). O dia em Brasília primeiro; depois os vizinhos, porque data gravada à meia-noite
+ * UTC "volta" um dia. Nunca depois de hoje.
+ */
+export function datasDeEmissao(fechadoEm: Date | null, agora: Date): string[] {
+  if (!fechadoEm || Number.isNaN(fechadoEm.getTime())) return [];
+  const dia = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+  const hoje = dia(agora);
+  return [0, 1, -1].map((n) => dia(new Date(fechadoEm.getTime() + n * 86_400_000))).filter((d) => d <= hoje);
+}
+
+export async function consultarNfe(cfg: ConfigDaPonte, numero: string, serie = "", agora: Date = new Date(), datas: string[] = []): Promise<ConsultaNfe> {
   if (!cfg.url || !cfg.usuario || !cfg.senha || !cfg.dominio) throw new PonteIndisponivel("ponte_nao_configurada");
   const origem = cfg.url.replace(/\/+$/, "");
   // http só para teste local (ponte falsa em localhost); em qualquer outro endereço exige https.
@@ -227,11 +240,17 @@ export async function consultarNfe(cfg: ConfigDaPonte, numero: string, serie = "
   const res = await pedir(filtros);
   // Mais de uma nota com o mesmo número: não adivinhar qual é a do cliente.
   if (res.status === 409) return NAO_ACHADA;
-  let ficha: Obj;
+  let ficha: Obj | null = null;
   if (res.status === 404) {
-    const imediata = await consultaImediata(cfg, origem, pedir, filtros);
-    if (!imediata) return NAO_ACHADA;
-    ficha = imediata;
+    // Primeiro o modo "somente link" nas datas prováveis (vale para pessoa física e jurídica).
+    for (const dataEmissao of datas) {
+      const filtrosDoLink = { somenteLinkRastreio: true, gerarLinkRastreio: false, numeroNota, ...(serie ? { serieNfe: Number(serie) } : {}), dataEmissao };
+      ficha = await consultaImediata(cfg, origem, pedir, filtrosDoLink);
+      if (ficha) break;
+    }
+    // Sem data, ou nenhuma bateu: a ficha (só pessoa jurídica) acha sem data.
+    ficha ??= await consultaImediata(cfg, origem, pedir, filtros);
+    if (!ficha) return NAO_ACHADA;
   } else {
     conferirStatus(res.status);
     try {

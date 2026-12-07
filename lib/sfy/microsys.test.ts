@@ -2,7 +2,7 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { consultarNfe, dataDoEvento, derivarChave, linkPermitido, PonteIndisponivel } from "@/lib/sfy/microsys";
+import { consultarNfe, dataDoEvento, datasDeEmissao, derivarChave, linkPermitido, PonteIndisponivel } from "@/lib/sfy/microsys";
 
 const ORIGEM = "https://ponte.exemplo.dev";
 const SENHA = randomBytes(32).toString("base64url");
@@ -94,6 +94,20 @@ describe("ponte do Microsys", () => {
       vendaNumero: "5580",
     });
     await expect(consultarNfe(posto({ erro: "MSYSAPI_INDISPONIVEL" }), "123")).rejects.toThrow("posto_msysapi_indisponivel");
+  });
+
+  it("datas prováveis de emissão: o dia do fechamento e os vizinhos, nunca no futuro", () => {
+    expect(datasDeEmissao(new Date("2026-12-02T00:00:00Z"), AGORA)).toEqual(["2026-12-01", "2026-12-02", "2026-11-30"]);
+    expect(datasDeEmissao(new Date("2026-12-04T15:00:00Z"), AGORA)).toEqual(["2026-12-04", "2026-12-03"]);
+    expect(datasDeEmissao(null, AGORA)).toEqual([]);
+  });
+
+  it("pessoa física: acha o link pelo modo somente link, com a data", async () => {
+    const c = posto({ dataEmissao: "2026-12-02", registro: { link: LINK, expiraEm: AGORA.getTime() + 1000 } });
+    const original = c.fetchImpl;
+    c.fetchImpl = (async (url: string, init: RequestInit) =>
+      String(url).includes("/api/resultados/") ? json(200, resumo({ situacao: "em_transito" })) : original(url, init)) as unknown as typeof fetch;
+    expect(await consultarNfe(c, "123", "2", AGORA, ["2026-12-02"])).toMatchObject({ encontrado: true, link: LINK, situacao: "Em trânsito" });
   });
 
   it("erros viram motivos claros", async () => {
