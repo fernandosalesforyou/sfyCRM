@@ -19,9 +19,11 @@ export const metadata: Metadata = { title: "Desempenho" };
 export default async function MetricsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string; categoria?: string }>;
 }) {
-  const { periodo: bruto, de: deBruto, ate: ateBruto } = await searchParams;
+  const { periodo: bruto, de: deBruto, ate: ateBruto, categoria: catBruta } = await searchParams;
+  // sfy (pedido 13): o painel inteiro pode ser visto por categoria (Climabrisa x Agro).
+  const categoria = catBruta && catBruta.trim() ? catBruta.trim().slice(0, 80) : null;
   const diaOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
   const dePers = diaOk(deBruto);
   const atePers = diaOk(ateBruto);
@@ -48,7 +50,7 @@ export default async function MetricsPage({
     const supabase = await createClient();
     const { data } = await supabase.rpc(
       "fn_sfy_painel_comercial" as never,
-      { p_org: activeOrg.orgId, p_desde: desde, p_ate: periodo === "personalizado" ? atePers : null } as never,
+      { p_org: activeOrg.orgId, p_desde: desde, p_ate: periodo === "personalizado" ? atePers : null, p_categoria: categoria } as never,
     );
     painel = (data as DadosDoPainel | null) ?? null;
   }
@@ -66,7 +68,7 @@ export default async function MetricsPage({
         </p>
       </header>
 
-      {painel && <PainelComercial dados={painel} periodo={periodo} de={dePers} ate={atePers} />}
+      {painel && <PainelComercial dados={painel} periodo={periodo} de={dePers} ate={atePers} categoria={categoria} />}
 
       {painel ? (
         <details className="rounded-xl border bg-card p-4">

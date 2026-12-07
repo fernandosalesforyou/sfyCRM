@@ -48,14 +48,22 @@ export interface DadosDoPainel {
     ganhos: number;
     perdidos: number;
     valor_ganho: number;
+    valor_aberto?: number;
   }[];
+  /** TODOS os parceiros do período, do maior valor ganho para o menor. */
   por_parceiro: {
     codigo: string;
     nome: string;
     total: number;
+    abertos?: number;
     ganhos: number;
+    perdidos?: number;
     valor_ganho: number;
   }[];
+  /** Negócios criados por dia no mês corrente (não segue o filtro de período). */
+  por_dia?: { dia: string; criados: number; ganhos: number }[];
+  /** Categorias existentes, para o seletor. */
+  categorias?: string[];
   por_uf: { uf: string; qtd: number; ganhos: number }[];
   por_categoria: { nome: string; qtd: number }[];
 }
@@ -148,12 +156,24 @@ export function PainelComercial({
   periodo,
   de,
   ate,
+  categoria = null,
 }: {
   dados: DadosDoPainel;
   periodo: string;
   de?: string | null;
   ate?: string | null;
+  categoria?: string | null;
 }) {
+  /** Monta o endereço do painel guardando o período e a categoria escolhidos. */
+  const endereco = (per: string, cat: string | null) => {
+    const q = new URLSearchParams({ periodo: per });
+    if (per === "personalizado") {
+      if (de) q.set("de", de);
+      if (ate) q.set("ate", ate);
+    }
+    if (cat) q.set("categoria", cat);
+    return `/app/metrics?${q.toString()}`;
+  };
   const k = dados.kpis;
   const fechados = k.ganhos + k.perdidos;
   const conversao = fechados > 0 ? (k.ganhos / fechados) * 100 : 0;
@@ -167,11 +187,39 @@ export function PainelComercial({
     { nome: "Perdidos", qtd: k.perdidos, cor: VERMELHO },
   ].filter((s) => s.qtd > 0);
   const etapas = dados.por_etapa.filter((e) => e.qtd > 0 || e.pos >= 0);
-  const parceiros = dados.por_parceiro.map((p) => ({
+  const todosOsParceiros = dados.por_parceiro.map((p) => ({
     ...p,
     valor: p.valor_ganho / 100,
     curto: p.nome.length > 22 ? `${p.nome.slice(0, 21)}…` : p.nome,
   }));
+  const parceiros = todosOsParceiros.slice(0, 10);
+  const parceirosPorQtd = [...todosOsParceiros].sort((a, b) => b.total - a.total).slice(0, 15);
+  const supervisoresEmReais = dados.por_supervisor.map((s) => ({
+    nome: s.nome,
+    ganho: s.valor_ganho / 100,
+    aberto: (s.valor_aberto ?? 0) / 100,
+  }));
+  const porDia = (dados.por_dia ?? []).map((d) => ({ ...d, rotulo: d.dia.slice(8, 10) }));
+  const totalDoMes = porDia.reduce((a, d) => a + d.criados, 0);
+  const csvDosParceiros =
+    "data:text/csv;charset=utf-8," +
+    encodeURIComponent(
+      "\ufeff" +
+        ["Parceiro;Negócios;Em aberto;Ganhos;Perdidos;Valor ganho (R$)"]
+          .concat(
+            todosOsParceiros.map((p) =>
+              [
+                `"${p.nome.replace(/"/g, '""')}"`,
+                p.total,
+                p.abertos ?? "",
+                p.ganhos,
+                p.perdidos ?? "",
+                (p.valor_ganho / 100).toFixed(2).replace(".", ","),
+              ].join(";"),
+            ),
+          )
+          .join("\n"),
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -188,7 +236,7 @@ export function PainelComercial({
           {PERIODOS.map((p) => (
             <Link
               key={p.id}
-              href={`/app/metrics?periodo=${p.id}`}
+              href={endereco(p.id, categoria)}
               className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                 periodo === p.id
                   ? "bg-background text-foreground shadow-sm"
@@ -201,6 +249,7 @@ export function PainelComercial({
         </nav>
         <form action="/app/metrics" method="get" className="flex items-center gap-1 text-sm">
           <input type="hidden" name="periodo" value="personalizado" />
+          {categoria ? <input type="hidden" name="categoria" value={categoria} /> : null}
           <input
             type="date"
             name="de"
@@ -227,6 +276,24 @@ export function PainelComercial({
           </button>
         </form>
       </div>
+
+      {(dados.categorias ?? []).length > 1 ? (
+        <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Categoria">
+          <span className="mr-1 text-muted-foreground">Categoria:</span>
+          {[null, ...(dados.categorias ?? [])].map((c) => (
+            <Link
+              key={c ?? "todas"}
+              href={endereco(periodo, c)}
+              className={`rounded-md border px-3 py-1 font-medium transition-colors ${
+                (categoria ?? null) === c ? "text-white" : "bg-background text-muted-foreground hover:text-foreground"
+              }`}
+              style={(categoria ?? null) === c ? { background: MARINHO } : undefined}
+            >
+              {c ?? "Todas"}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Indicador
@@ -384,7 +451,7 @@ export function PainelComercial({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao titulo="Resultado por supervisor">
+        <Cartao titulo="Resultado por supervisor (quantidade de negócios)">
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -454,6 +521,93 @@ export function PainelComercial({
           </div>
         </Cartao>
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Cartao titulo="Valor por supervisor (R$)">
+          <div className="h-80">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={supervisoresEmReais} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v) => brlCurto(Number(v) * 100)} />
+                <YAxis type="category" dataKey="nome" width={120} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval={0} />
+                <Tooltip contentStyle={dicaEstilo} formatter={(v) => brl(Number(v) * 100)} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="ganho" name="Valor ganho" fill={VERDE} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="aberto" name="Valor em aberto" fill={AZUL} radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Cartao>
+
+        <Cartao titulo="Negócios por parceiro (15 com mais registros)">
+          <div className="h-80">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={parceirosPorQtd} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                <YAxis type="category" dataKey="curto" width={160} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={0} />
+                <Tooltip contentStyle={dicaEstilo} labelFormatter={(_, p) => p?.[0]?.payload?.nome ?? ""} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="total" name="Negócios" fill={AZUL} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="ganhos" name="Ganhos" fill={VERDE} radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Cartao>
+      </div>
+
+      <details className="rounded-xl border bg-card p-4 shadow-sm" data-testid="todos-os-parceiros">
+        <summary className="cursor-pointer text-sm font-semibold text-foreground">
+          Ver todos os parceiros ({num(todosOsParceiros.length)})
+        </summary>
+        <div className="mt-3 flex justify-end">
+          <a href={csvDosParceiros} download="parceiros.csv" className="rounded-md border px-3 py-1 text-sm font-medium">
+            Baixar planilha (CSV)
+          </a>
+        </div>
+        <div className="mt-2 max-h-[28rem] overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="py-1.5 pr-2">Parceiro</th>
+                <th className="py-1.5 pr-2 text-right">Negócios</th>
+                <th className="py-1.5 pr-2 text-right">Em aberto</th>
+                <th className="py-1.5 pr-2 text-right">Ganhos</th>
+                <th className="py-1.5 pr-2 text-right">Perdidos</th>
+                <th className="py-1.5 text-right">Valor ganho</th>
+              </tr>
+            </thead>
+            <tbody>
+              {todosOsParceiros.map((p) => (
+                <tr key={p.codigo} className="border-t">
+                  <td className="py-1.5 pr-2">{p.nome}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.total)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.abertos ?? 0)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.ganhos)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.perdidos ?? 0)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{brl(p.valor_ganho)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      {porDia.length > 0 ? (
+        <Cartao titulo={`Negócios gerados por dia no mês atual (${num(totalDoMes)} no total)`}>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={porDia} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                <XAxis dataKey="rotulo" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval={0} />
+                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip contentStyle={dicaEstilo} labelFormatter={(r) => `Dia ${r}`} />
+                <Bar dataKey="criados" name="Negócios gerados" fill={MARINHO} radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Cartao>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Cartao titulo="Negócios por estado" className="lg:col-span-2">
