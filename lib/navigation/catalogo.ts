@@ -285,8 +285,9 @@ export const NAV_CATALOG = [
     icon: "Buildings",
     group: "crm",
     section: "O dia a dia da venda",
-    // SEM sidebar: o CRM já tem Funis/Contatos/Tarefas no menu diário; este trio
-    // mora no hub "Ver tudo em CRM" para não reabrir a corrida por pixel.
+    // sfy (Climabrisa, 3ª rodada, pedido 18): Empresas no menu, abaixo de Contatos (90% das vendas
+    // são B2B). Só aparece com o módulo CRM B2B ligado, como antes.
+    sidebar: true,
     minRole: "viewer",
     // Módulo opcional da instalação, desligado por padrão (doc 68, #1621).
     modulo: "crm_b2b",

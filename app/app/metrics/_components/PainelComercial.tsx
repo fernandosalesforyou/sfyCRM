@@ -192,8 +192,11 @@ export function PainelComercial({
     valor: p.valor_ganho / 100,
     curto: p.nome.length > 22 ? `${p.nome.slice(0, 21)}…` : p.nome,
   }));
-  const parceiros = todosOsParceiros.slice(0, 10);
-  const parceirosPorQtd = [...todosOsParceiros].sort((a, b) => b.total - a.total).slice(0, 15);
+  // sfy (Climabrisa, pedidos 10 e 11 da 3ª rodada): todos os parceiros nos gráficos, sem "top N".
+  // A altura cresce com a lista e o cartão rola por dentro.
+  const parceiros = todosOsParceiros;
+  const parceirosPorQtd = [...todosOsParceiros].sort((a, b) => b.total - a.total);
+  const alturaDosParceiros = Math.max(320, todosOsParceiros.length * 26 + 40);
   const supervisoresEmReais = dados.por_supervisor.map((s) => ({
     nome: s.nome,
     ganho: s.valor_ganho / 100,
@@ -486,9 +489,9 @@ export function PainelComercial({
           </div>
         </Cartao>
 
-        <Cartao titulo="Top 10 parceiros por valor ganho">
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
+        <Cartao titulo={`Parceiros por valor ganho (todos: ${num(todosOsParceiros.length)})`}>
+          <div className="max-h-96 overflow-y-auto" data-testid="grafico-parceiros-valor">
+            <ResponsiveContainer width="100%" height={alturaDosParceiros}>
               <BarChart
                 data={parceiros}
                 layout="vertical"
@@ -509,6 +512,7 @@ export function PainelComercial({
                   tick={{ fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
+                  interval={0}
                 />
                 <Tooltip
                   contentStyle={dicaEstilo}
@@ -539,9 +543,9 @@ export function PainelComercial({
           </div>
         </Cartao>
 
-        <Cartao titulo="Negócios por parceiro (15 com mais registros)">
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
+        <Cartao titulo={`Negócios por parceiro (todos: ${num(todosOsParceiros.length)})`}>
+          <div className="max-h-96 overflow-y-auto" data-testid="grafico-parceiros-qtd">
+            <ResponsiveContainer width="100%" height={alturaDosParceiros}>
               <BarChart data={parceirosPorQtd} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
                 <XAxis type="number" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
