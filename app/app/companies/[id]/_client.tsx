@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
-import { NegociosLigados } from "@/components/sfy/NegociosLigados";
+import { ContatosDaEmpresa, NegociosLigados } from "@/components/sfy/NegociosLigados";
 import { ROLE_RANK } from "@/lib/auth/types";
 
 interface Props {
@@ -219,32 +219,9 @@ export function CompanyDetailClient({ id }: Props) {
           </dl>
         </Card>
 
+        {/* sfy (3ª rodada, pedido 18): no lugar de "Pessoas / decisores", os CONTATOS da empresa. */}
         <Card className="space-y-2 p-4">
-          <h2 className="font-medium">{t("Pessoas / decisores")}</h2>
-          {data.people.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("Nenhuma pessoa vinculada.")}</p>
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {data.people.map((p) => {
-                const person = p.people as { id: string; full_name: string; email?: string } | null;
-                return (
-                  <li key={p.id as string} className="flex justify-between gap-2 border-b pb-2">
-                    {person ? (
-                      <Link
-                        className="font-medium hover:underline"
-                        href={`/app/people/${person.id}`}
-                      >
-                        {person.full_name}
-                      </Link>
-                    ) : (
-                      "—"
-                    )}
-                    <div className="text-muted-foreground">{(p.job_title as string) || ""}</div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <ContatosDaEmpresa companyId={id} />
         </Card>
 
         {/* sfy (Climabrisa, pedido 18): os negócios dos contatos desta empresa. */}

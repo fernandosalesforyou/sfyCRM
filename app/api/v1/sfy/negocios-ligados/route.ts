@@ -2,7 +2,8 @@
  * sfy (Climabrisa, pedido 18) — os negócios ligados a um contato ou a uma empresa.
  *
  *   GET ?contato=<uuid>  → negócios do contato
- *   GET ?empresa=<uuid>  → negócios de todos os contatos ligados à empresa
+ *   GET ?empresa=<uuid>  → negócios de todos os contatos ligados à empresa, e os próprios contatos
+ *                          (3ª rodada, pedido 18: a tela da empresa mostra os contatos dela)
  *
  * Os negócios são lidos com a SESSÃO de quem pede (RLS): quem só vê os próprios negócios continua
  * vendo só os próprios aqui. Abertos primeiro, depois os mais recentes. Teto de 200.
@@ -53,9 +54,24 @@ export async function GET(req: NextRequest): Promise<Response> {
   } else {
     return fail("invalid_request", "Informe o contato ou a empresa.", 400, { requestId });
   }
-  if (contatos.length === 0) return ok({ negocios: [] }, { requestId });
+  if (contatos.length === 0) return ok({ negocios: [], contatos: [] }, { requestId });
 
   const supabase = await createClient();
+  // Os contatos da empresa, lidos com a sessão (RLS), sem os anonimizados nem os mesclados.
+  let contatosDaEmpresa: { id: string; nome: string; telefone: string | null; email: string | null }[] | undefined;
+  if (!contato) {
+    const { data: cs } = await supabase
+      .from("contacts")
+      .select("id, name, display_name, phone_number, email")
+      .eq("organization_id", org)
+      .in("id", contatos)
+      .eq("is_anonymized", false)
+      .is("is_merged_into", null)
+      .limit(200);
+    contatosDaEmpresa = ((cs ?? []) as { id: string; name: string | null; display_name: string | null; phone_number: string | null; email: string | null }[])
+      .map((c) => ({ id: c.id, nome: c.display_name || c.name || "—", telefone: c.phone_number, email: c.email }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }
   const { data: leads, error } = await supabase
     .from("crm_leads")
     .select("id, title, status, value_cents, currency, created_at, closed_at, pipeline_id, stage_id")
@@ -83,5 +99,5 @@ export async function GET(req: NextRequest): Promise<Response> {
   const negocios = linhas
     .map((l) => ({ ...l, funil: nomeDoFunil.get(l.pipeline_id) ?? "", etapa: nomeDaEtapa.get(l.stage_id) ?? "" }))
     .sort((a, b) => Number(b.status === "open") - Number(a.status === "open") || b.created_at.localeCompare(a.created_at));
-  return ok({ negocios }, { requestId });
+  return ok({ negocios, contatos: contatosDaEmpresa }, { requestId });
 }

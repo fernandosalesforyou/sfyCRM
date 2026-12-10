@@ -44,6 +44,9 @@ import { AbrirConversaAposSalvar } from "@/components/channels/AbrirConversaApos
 import type { AlvoDeConversa } from "@/components/channels/SeletorDeCanalParaConversa";
 import { EcoDoValor } from "./EcoDoValor";
 import { SeletorDeContato } from "./SeletorDeContato";
+import { camposDoFunil } from "@/lib/leads/campos-do-funil";
+import { apiClient } from "@/lib/api/client";
+import { useQuery } from "@tanstack/react-query";
 
 interface FormShape {
   title: string;
@@ -135,6 +138,36 @@ export function NewLeadDialog({
    * cuidado do contato, porque o funil mantém este componente montado.
    */
   const [camposDoNegocio, setCamposDoNegocio] = useState<Record<string, unknown>>({});
+  /**
+   * sfy (Climabrisa, 3ª rodada, pedido 8): quando o funil tem o campo "empresa", contato e empresa
+   * são OBRIGATÓRIOS ao criar. Pessoa física: digita o nome do contato. O banco liga a empresa ao
+   * contato (acha pelo nome ou cria) e o título vira o nome da empresa (migration 5020).
+   */
+  const [empresa, setEmpresa] = useState("");
+  const pedeEmpresa = useMemo(
+    () => camposDoFunil(settings ?? null).some((campo) => campo.key === "empresa"),
+    [settings],
+  );
+  const idDoContatoAtual = contactId ?? contato?.id ?? null;
+  const empresaAtual = useQuery({
+    queryKey: ["sfy", "empresa-do-contato", idDoContatoAtual],
+    enabled: pedeEmpresa && !!idDoContatoAtual,
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          data: { modulo: boolean; empresa: { trade_name: string | null; legal_name: string | null } | null };
+        }>(`/api/v1/sfy/empresa-do-contato?contato=${idDoContatoAtual}`)
+      ).data,
+  });
+  useEffect(() => {
+    const e = empresaAtual.data?.empresa;
+    const nome = e ? e.trade_name || e.legal_name || "" : "";
+    if (nome) {
+      setEmpresa((atual) => atual || nome);
+      if (!form.getValues("title").trim()) form.setValue("title", nome);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresaAtual.data]);
   // ─── O AVISO DE NEGÓCIO ABERTO DUPLICADO (issue #1751) ─────────────────────
   //
   // Guarda TAMBÉM os valores do formulário: quem chega aqui já preencheu tudo,
@@ -264,6 +297,10 @@ export function NewLeadDialog({
   /** A pergunta de duplicidade (#1751), com a intenção de abrir a conversa. */
   async function perguntarAntesDeGravar(values: FormShape, abrir: boolean) {
     const idDoContato = contactId ?? contato?.id ?? null;
+    if (pedeEmpresa && (!idDoContato || empresa.trim().length < 2)) {
+      toast.error(t("Informe o contato e a empresa. Pessoa física: use o nome do contato."));
+      return;
+    }
     const existente = negocioAbertoNoQuadro(leads ?? [], {
       pipelineId,
       contactId: idDoContato,
@@ -363,6 +400,10 @@ export function NewLeadDialog({
     // `createLeadSchema` os aceita e o `createLeadHandler` valida/grava o
     // mesmo objeto que a régua da etapa acabou de ler.
     if (Object.keys(camposDoNegocio).length > 0) payload.custom_fields = camposDoNegocio;
+    if (pedeEmpresa && empresa.trim()) {
+      payload.custom_fields = { ...camposDoNegocio, empresa: empresa.trim() };
+      payload.title = empresa.trim().slice(0, 200);
+    }
 
     const parsed = createLeadSchema.safeParse(payload);
     if (!parsed.success) {
@@ -414,6 +455,7 @@ export function NewLeadDialog({
       setContato(null);
       setAviso(null);
       setCamposDoNegocio({});
+      setEmpresa("");
       onOpenChange(false);
     } catch {
       // toast already shown — e nada foi criado, então não há conversa a abrir.
@@ -456,6 +498,12 @@ export function NewLeadDialog({
 
   function escolherContato(escolhido: Contact | null) {
     setContato(escolhido);
+    if (pedeEmpresa) {
+      // A empresa e o título são do contato escolhido: trocar o contato recomeça os dois.
+      setEmpresa("");
+      form.setValue("title", "");
+      return;
+    }
     if (escolhido && !form.getValues("title").trim()) {
       form.setValue("title", rotuloDoContato(escolhido, t));
     }
@@ -480,6 +528,28 @@ export function NewLeadDialog({
                 </p>
               )}
             </>
+          )}
+
+          {pedeEmpresa && (
+            <div className="space-y-2">
+              <Label htmlFor="empresa-do-negocio">
+                {t("Empresa")} <span className="text-error-fg">*</span>
+              </Label>
+              <Input
+                id="empresa-do-negocio"
+                value={empresa}
+                placeholder={t("Nome da empresa (pessoa física: o nome do contato)")}
+                onChange={(ev) => {
+                  const anterior = empresa.trim();
+                  setEmpresa(ev.target.value);
+                  const titulo = form.getValues("title").trim();
+                  if (!titulo || titulo === anterior) form.setValue("title", ev.target.value);
+                }}
+              />
+              {(!idDoContatoAtual || empresa.trim().length < 2) && (
+                <p className="text-xs text-muted-foreground">{t("Contato e empresa são obrigatórios.")}</p>
+              )}
+            </div>
           )}
 
           <div className="space-y-2">
