@@ -9,6 +9,7 @@
 import { z } from "zod";
 
 import { distribuirNegocio } from "@/lib/sfy/distribuicao";
+import { ASSUNTOS, encaminharAssunto } from "@/lib/sfy/encaminhar-assunto";
 import type { McpToolDefinition } from "../types";
 
 const entrada = {
@@ -39,4 +40,35 @@ export const crmDistribuirLead: McpToolDefinition<typeof entrada> = {
     const { destino: _omitido, ...resumo } = r;
     return resumo;
   },
+};
+
+const entradaDoAssunto = {
+  lead_id: z.string().uuid(),
+  assunto: z
+    .enum(ASSUNTOS)
+    .describe(
+      "pecas; licitacao; internacional (cliente fora do Brasil); administrativo (pedido, nota, outros setores); " +
+        "assistencia_tecnica; reclamacao; curriculo; candidato_a_parceiro; nao_qualificado (só quer ar condicionado ou não quer seguir)",
+    ),
+  cidade: z.string().min(1).max(120).optional(),
+  uf: z.string().length(2).optional(),
+};
+
+/** sfy (documento da IA de 11/12/2026): leva o negócio ao funil do assunto. Orçamento usa `crm_distribuir_lead`. */
+export const crmEncaminharAssunto: McpToolDefinition<typeof entradaDoAssunto> = {
+  name: "crm_encaminhar_assunto",
+  description:
+    "Leva o negócio da conversa ao funil certo quando o assunto NÃO é um orçamento comum de climatização. " +
+    "Você informa o assunto; o CRM escolhe funil, etapa e supervisor. Se voltar `texto_para_o_cliente`, " +
+    "entregue esse texto. Se voltar `encaminhado: false`, não prometa nada: peça o atendimento humano.",
+  inputSchema: entradaDoAssunto,
+  category: "write",
+  requiresRole: "agent",
+  requiresScope: "mcp:write",
+  handler: async (input, ctx) =>
+    encaminharAssunto(
+      ctx.supabase,
+      { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
+      input,
+    ),
 };

@@ -491,6 +491,7 @@ export function PipelinePageClient({
         settings={data?.pipeline.settings}
       />
       <FiltrosClimabrisa
+        pipelineId={pipelineId}
         filters={filters}
         onChange={setFilters}
         settings={data?.pipeline.settings ?? funilInicial.settings}
