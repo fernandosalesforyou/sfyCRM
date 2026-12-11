@@ -123,7 +123,11 @@ export function NewLeadDialog({
    * formulário continua sem depender de router/provider no render.
    */
   const [conversaAoCriar, setConversaAoCriar] = useState<AlvoDeConversa | null>(null);
-  const initialStage = useMemo(() => defaultStageId(stages), [stages]);
+  const initialStage = useMemo(
+    // sfy: "Desqualificado" é a primeira coluna do quadro, mas negócio novo não nasce nela.
+    () => defaultStageId(stages.filter((s) => !/^desqualificad/i.test(s.name))) || defaultStageId(stages),
+    [stages],
+  );
   // Quem abre o diálogo já sabendo o contato (Inbox) não escolhe de novo.
   const [contato, setContato] = useState<Contact | null>(null);
   /**
@@ -241,6 +245,24 @@ export function NewLeadDialog({
   );
 
   /**
+   * sfy (Climabrisa, 11/12/2026): "Origem manual" é obrigatória ao cadastrar à mão, e "Feira ou
+   * evento" também quando a origem é essa. Os campos vêm do funil; sem eles, nada muda aqui.
+   */
+  const camposDaOrigem = useMemo(
+    () =>
+      camposDoFunil(settings ?? null).filter(
+        (campo) =>
+          (campo.key === "fonte_manual" || campo.key === "feira_evento") &&
+          !camposExigidos.some((exigido) => exigido.key === campo.key),
+      ),
+    [settings, camposExigidos],
+  );
+  const faltaOrigem = camposDaOrigem.find((campo) => {
+    if (String(camposDoNegocio[campo.key] ?? "").trim() !== "") return false;
+    return campo.key === "fonte_manual" || camposDoNegocio.fonte_manual === "Feira ou evento";
+  });
+
+  /**
    * O QUE AINDA FALTA para esta criação — para o formulário não chamar a API
    * que já sabe que vai ser recusada (era a ida e volta que deixava o botão em
    * "Criando…") e para dizer o que falta AO LADO do campo, em vez de só num
@@ -299,6 +321,10 @@ export function NewLeadDialog({
     const idDoContato = contactId ?? contato?.id ?? null;
     if (pedeEmpresa && (!idDoContato || empresa.trim().length < 2)) {
       toast.error(t("Informe o contato e a empresa. Pessoa física: use o nome do contato."));
+      return;
+    }
+    if (faltaOrigem) {
+      toast.error(t("Preencha os campos obrigatórios antes de continuar: {campos}.").replace("{campos}", faltaOrigem.label));
       return;
     }
     const existente = negocioAbertoNoQuadro(leads ?? [], {
@@ -674,6 +700,22 @@ export function NewLeadDialog({
               {...form.register("tagsRaw")}
             />
           </div>
+
+          {camposDaOrigem.length > 0 && (
+            <div className="space-y-3" data-testid="origem-do-negocio">
+              <CustomFieldsEditor
+                fields={camposDaOrigem}
+                value={camposDoNegocio}
+                onChange={setCamposDoNegocio}
+                mode="lead"
+              />
+              {faltaOrigem && (
+                <p className="text-xs text-muted-foreground">
+                  {t("Preencha os campos obrigatórios antes de continuar: {campos}.").replace("{campos}", faltaOrigem.label)}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* OS CAMPOS QUE A ETAPA EXIGE (issue #3038) — pelo renderizador ÚNICO
               dos campos personalizados (`CustomFieldsEditor`, o mesmo do dossiê

@@ -4,10 +4,13 @@
  * sfy (Climabrisa): filtros do funil por supervisor, parceiro e período de criação.
  * As opções vêm dos campos do próprio funil (`settings.fields`); o filtro vai para a consulta
  * (ver `lib/sfy/filtros-do-funil.ts`), então funciona mesmo nos funis com o histórico inteiro.
- * Só aparece no funil que tem os campos `supervisor` ou `parceiro_responsavel`.
+ * Origem automática e manual (11/12/2026): as opções são as origens que existem no funil.
+ * Só aparece no funil que tem os campos `supervisor`, `parceiro_responsavel` ou `fonte_manual`.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
+import { apiClient } from "@/lib/api/client";
 import type { LeadFilters } from "@/lib/kanban/filters";
 
 interface Opcao {
@@ -26,12 +29,14 @@ export function FiltrosClimabrisa({
   filters,
   onChange,
   settings,
+  pipelineId,
 }: {
   filters: LeadFilters;
   onChange: (f: LeadFilters) => void;
   settings: unknown;
+  pipelineId: string;
 }) {
-  const { supervisores, parceiros, categorias, statusDoLead, tiposDoLead } = useMemo(() => {
+  const { supervisores, parceiros, categorias, statusDoLead, tiposDoLead, origensManuais, feiras, temOrigem } = useMemo(() => {
     const campos = ((settings as { fields?: Campo[] } | null)?.fields ?? []) as Campo[];
     const opcoes = (k: string) =>
       [...(campos.find((c) => c.key === k)?.options ?? [])].sort((a, b) =>
@@ -43,8 +48,30 @@ export function FiltrosClimabrisa({
       categorias: opcoes("categoria"),
       statusDoLead: opcoes("status_lead"),
       tiposDoLead: opcoes("tipo_lead"),
+      origensManuais: campos.find((c) => c.key === "fonte_manual")?.options ?? [],
+      feiras: campos.find((c) => c.key === "feira_evento")?.options ?? [],
+      temOrigem: campos.some((c) => c.key === "fonte_manual"),
     };
   }, [settings]);
+
+  const origens = useQuery({
+    queryKey: ["sfy", "origens", pipelineId],
+    enabled: temOrigem,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: { automatica: string[]; manual: string[] } }>(
+          `/api/v1/sfy/origens?funil=${pipelineId}`,
+        )
+      ).data,
+  });
+  const comoOpcao = (v: string): Opcao => ({ label: v, value: v });
+  const automaticas = (origens.data?.automatica ?? []).map(comoOpcao);
+  // As opções do campo primeiro; depois as que vieram repetidas da origem automática.
+  const manuais = [
+    ...origensManuais,
+    ...(origens.data?.manual ?? []).filter((v) => !origensManuais.some((o) => o.value === v)).map(comoOpcao),
+  ];
 
   const rotuloDoFiltro = parceiros.find((o) => o.value === filters.parceiro)?.label ?? "";
   const [textoParceiro, setTextoParceiro] = useState(rotuloDoFiltro);
@@ -53,7 +80,7 @@ export function FiltrosClimabrisa({
     else if (rotuloDoFiltro) setTextoParceiro(rotuloDoFiltro);
   }, [filters.parceiro, rotuloDoFiltro]);
 
-  if (supervisores.length === 0 && parceiros.length === 0) return null;
+  if (supervisores.length === 0 && parceiros.length === 0 && !temOrigem) return null;
 
   const muda = (parcial: Partial<LeadFilters>) => onChange({ ...filters, ...parcial });
   const ativo = !!(
@@ -62,6 +89,9 @@ export function FiltrosClimabrisa({
     filters.categoriaDoNegocio ||
     filters.statusDoLead ||
     filters.tipoDoLead ||
+    filters.origemAutomatica ||
+    filters.origemManual ||
+    filters.feiraOuEvento ||
     filters.de ||
     filters.ate
   );
@@ -75,7 +105,7 @@ export function FiltrosClimabrisa({
     opcoes.length > 0 ? (
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         {rotulo}
-        <select className={estiloCampo} value={valor ?? ""} onChange={(e) => aoMudar(e.target.value || undefined)}>
+        <select className={`${estiloCampo} max-w-56`} value={valor ?? ""} onChange={(e) => aoMudar(e.target.value || undefined)}>
           <option value="">{todos}</option>
           {opcoes.map((o) => (
             <option key={o.value} value={o.value}>
@@ -137,6 +167,9 @@ export function FiltrosClimabrisa({
       {seletor("Categoria", categorias, filters.categoriaDoNegocio, (v) => muda({ categoriaDoNegocio: v }), "Todas")}
       {seletor("Status do lead", statusDoLead, filters.statusDoLead, (v) => muda({ statusDoLead: v }), "Todos")}
       {seletor("Tipo do lead", tiposDoLead, filters.tipoDoLead, (v) => muda({ tipoDoLead: v }), "Todos")}
+      {seletor("Origem automática", automaticas, filters.origemAutomatica, (v) => muda({ origemAutomatica: v }), "Todas")}
+      {seletor("Origem manual", temOrigem ? manuais : [], filters.origemManual, (v) => muda({ origemManual: v }), "Todas")}
+      {seletor("Feira ou evento", feiras, filters.feiraOuEvento, (v) => muda({ feiraOuEvento: v }), "Todos")}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Criado de
         <input
@@ -168,6 +201,9 @@ export function FiltrosClimabrisa({
               categoriaDoNegocio: undefined,
               statusDoLead: undefined,
               tipoDoLead: undefined,
+              origemAutomatica: undefined,
+              origemManual: undefined,
+              feiraOuEvento: undefined,
               de: undefined,
               ate: undefined,
             })
