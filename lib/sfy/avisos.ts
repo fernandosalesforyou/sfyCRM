@@ -70,8 +70,19 @@ export function textoDoLeadParaQuemAtende(d: DadosDoAviso, papel: "parceiro" | "
   return linhas.filter((l): l is string => Boolean(l)).join("\n");
 }
 
-/** Texto que a IA entrega ao cliente com os dados do supervisor (só o supervisor, nunca o parceiro). */
-export function textoParaOCliente(supervisor: PessoaDoAviso | null): string | null {
+/**
+ * Texto que a IA entrega ao cliente.
+ * Com parceiro: nome e telefone do parceiro, deixando claro que é o parceiro quem procura o cliente
+ * (decisão da cliente, 14/12/2026). Sem parceiro: nome, telefone e e-mail do supervisor.
+ */
+export function textoParaOCliente(supervisor: PessoaDoAviso | null, parceiro: PessoaDoAviso | null = null): string | null {
+  if (parceiro) {
+    const partes = [
+      `Seu atendimento será conduzido por ${limpa(parceiro.nome)}, parceiro autorizado da Climabrisa, que entrará em contato com você em breve.`,
+    ];
+    if (parceiro.whatsapp) partes.push(`Telefone: ${limpa(parceiro.whatsapp)}.`);
+    return partes.join(" ");
+  }
   if (!supervisor) return null;
   const partes = [`Seu atendimento será conduzido por ${limpa(supervisor.nome)}, supervisor da Climabrisa.`];
   const contatos = [
@@ -189,7 +200,7 @@ export async function avisarDaDistribuicao(
     pessoa("sfy_parceiros", ctx.destino.parceiro_id),
     pessoa("sfy_supervisores", ctx.destino.supervisor_id),
   ]);
-  const texto_para_o_cliente = textoParaOCliente(supervisor);
+  const texto_para_o_cliente = textoParaOCliente(supervisor, parceiro);
   if (!config.ligado) return { enviados: [], falhas: [], pulados: ["avisos_desligados"], texto_para_o_cliente };
 
   const { data: lead } = await supabase
