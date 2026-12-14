@@ -3,8 +3,8 @@
  *
  * `crm_distribuir_lead`: a IA informa categoria, cidade e UF colhidas na conversa; o CRM
  * escolhe o parceiro e o supervisor pela regra do banco (migration 5005) e aplica no negócio.
- * A IA NÃO escolhe o destino. A resposta traz só nomes — telefone e e-mail de parceiro nunca
- * voltam para o modelo.
+ * A IA NÃO escolhe o destino. Para o cliente, volta só `texto_para_o_cliente`: nome e telefone
+ * do parceiro (é ele quem procura o cliente) ou, sem parceiro, os contatos do supervisor.
  */
 import { z } from "zod";
 

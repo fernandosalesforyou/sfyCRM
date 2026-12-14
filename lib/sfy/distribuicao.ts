@@ -62,7 +62,7 @@ export interface ResultadoDaDistribuicao {
   campos_nao_gravados?: string[];
   /** Resumo dos avisos ao parceiro e ao supervisor (nada sai com a regra desligada). */
   avisos?: ResumoDosAvisos;
-  /** Texto com os dados do supervisor para a IA entregar ao cliente (nunca os do parceiro). */
+  /** Texto para a IA entregar ao cliente: parceiro (nome e telefone) ou, sem parceiro, supervisor. */
   texto_para_o_cliente?: string | null;
   destino?: DestinoEscolhido;
 }

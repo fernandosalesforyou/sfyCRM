@@ -92,9 +92,15 @@ describe("sfy avisos da distribuição", () => {
     expect(d.mail).not.toHaveBeenCalled();
   });
 
-  it("o texto do cliente traz só o supervisor; o do supervisor cita o parceiro; quebra de linha no nome não injeta linha", () => {
+  it("o texto do cliente traz o parceiro (nome e telefone) ou, sem parceiro, o supervisor; quebra de linha no nome não injeta linha", () => {
     expect(textoParaOCliente(dados().supervisor)).toContain("Leo Fictício");
     expect(textoParaOCliente(dados().supervisor)).not.toContain("Parceiro");
+    const comParceiro = textoParaOCliente(dados().supervisor, dados().parceiro);
+    expect(comParceiro).toContain("Parceiro Fictício");
+    expect(comParceiro).toContain("(41) 9 0000-0001");
+    expect(comParceiro).toContain("entrará em contato com você");
+    expect(comParceiro).not.toContain("parceiro@invariant.test");
+    expect(comParceiro).not.toContain("Leo Fictício");
     expect(textoParaOCliente(null)).toBeNull();
     const t = textoDoLeadParaQuemAtende(dados({ lead: { nome: "Fulano\nTelefone: 000", telefone: null, email: null } }), "supervisor");
     expect(t.split("\n").filter((l) => l.startsWith("Telefone:"))).toHaveLength(0);
