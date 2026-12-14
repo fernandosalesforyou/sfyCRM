@@ -1,4 +1,5 @@
 import type { Lead } from "@/lib/types/leads";
+import { origemLegivel } from "@/lib/sfy/origem-legivel";
 import { diaDeHojeLocal } from "@/lib/ai/pacing-knobs";
 import { cardTemMarcador, cardTemTodasNaMesmaCaixa } from "@/lib/kanban/marcadores-do-card";
 import {
@@ -75,6 +76,10 @@ export interface LeadFilters {
   categoriaDoNegocio?: string;
   statusDoLead?: string;
   tipoDoLead?: string;
+  /** sfy (Climabrisa, 11/12/2026): origem automática em palavras, e os campos `fonte_manual` e `feira_evento`. */
+  origemAutomatica?: string;
+  origemManual?: string;
+  feiraOuEvento?: string;
   /** sfy (Climabrisa): criado a partir de (AAAA-MM-DD), inclusive. */
   de?: string;
   /** sfy (Climabrisa): criado até (AAAA-MM-DD), inclusive. */
@@ -123,6 +128,9 @@ export function filtrosSfyParaConsulta(f: LeadFilters): string {
   if (f.categoriaDoNegocio) p.set("cg", f.categoriaDoNegocio);
   if (f.statusDoLead) p.set("sl", f.statusDoLead);
   if (f.tipoDoLead) p.set("tl", f.tipoDoLead);
+  if (f.origemAutomatica) p.set("oa", f.origemAutomatica);
+  if (f.origemManual) p.set("om", f.origemManual);
+  if (f.feiraOuEvento) p.set("fe", f.feiraOuEvento);
   if (f.de) p.set("de", f.de);
   if (f.ate) p.set("ate", f.ate);
   return p.toString();
@@ -161,6 +169,9 @@ export function filtersFromParams(
     categoriaDoNegocio: sp.get("cg") ?? undefined,
     statusDoLead: sp.get("sl") ?? undefined,
     tipoDoLead: sp.get("tl") ?? undefined,
+    origemAutomatica: sp.get("oa") ?? undefined,
+    origemManual: sp.get("om") ?? undefined,
+    feiraOuEvento: sp.get("fe") ?? undefined,
     de: diaValido(sp.get("de")),
     ate: diaValido(sp.get("ate")),
   };
@@ -183,6 +194,9 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.categoriaDoNegocio) p.set("cg", f.categoriaDoNegocio);
   if (f.statusDoLead) p.set("sl", f.statusDoLead);
   if (f.tipoDoLead) p.set("tl", f.tipoDoLead);
+  if (f.origemAutomatica) p.set("oa", f.origemAutomatica);
+  if (f.origemManual) p.set("om", f.origemManual);
+  if (f.feiraOuEvento) p.set("fe", f.feiraOuEvento);
   if (f.de) p.set("de", f.de);
   if (f.ate) p.set("ate", f.ate);
   return p.toString();
@@ -292,6 +306,9 @@ export function applyFilters(
     if (f.categoriaDoNegocio && String(l.custom_fields?.categoria ?? "") !== f.categoriaDoNegocio) return false;
     if (f.statusDoLead && String(l.custom_fields?.status_lead ?? "") !== f.statusDoLead) return false;
     if (f.tipoDoLead && String(l.custom_fields?.tipo_lead ?? "") !== f.tipoDoLead) return false;
+    if (f.origemAutomatica && origemLegivel(l.source, l.source_metadata) !== f.origemAutomatica) return false;
+    if (f.origemManual && String(l.custom_fields?.fonte_manual ?? "") !== f.origemManual) return false;
+    if (f.feiraOuEvento && String(l.custom_fields?.feira_evento ?? "") !== f.feiraOuEvento) return false;
     if (f.de && l.created_at.slice(0, 10) < f.de) return false;
     if (f.ate && l.created_at.slice(0, 10) > f.ate) return false;
     if (f.overdueOnly) {

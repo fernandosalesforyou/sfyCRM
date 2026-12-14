@@ -37,6 +37,9 @@ export interface FiltrosDaLista {
   cg?: string;
   sl?: string;
   tl?: string;
+  oa?: string;
+  om?: string;
+  fe?: string;
   de?: string;
   ate?: string;
 }
@@ -51,6 +54,9 @@ export function filtrosDaLista(f: LeadFilters): FiltrosDaLista {
   if (f.categoriaDoNegocio) out.cg = f.categoriaDoNegocio;
   if (f.statusDoLead) out.sl = f.statusDoLead;
   if (f.tipoDoLead) out.tl = f.tipoDoLead;
+  if (f.origemAutomatica) out.oa = f.origemAutomatica;
+  if (f.origemManual) out.om = f.origemManual;
+  if (f.feiraOuEvento) out.fe = f.feiraOuEvento;
   if (f.de) out.de = f.de;
   if (f.ate) out.ate = f.ate;
   return out;

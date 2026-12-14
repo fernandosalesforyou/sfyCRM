@@ -22,7 +22,7 @@ function diaSeguinte(dia: string): string {
 }
 
 export function temFiltrosSfy(sp: URLSearchParams): boolean {
-  return ["sup", "parc", "cg", "sl", "tl", "de", "ate"].some((k) => !!sp.get(k));
+  return ["sup", "parc", "cg", "sl", "tl", "oa", "om", "fe", "de", "ate"].some((k) => !!sp.get(k));
 }
 
 export function aplicarFiltrosSfy<T>(consulta: T, sp: URLSearchParams): T {
@@ -40,6 +40,13 @@ export function aplicarFiltrosSfy<T>(consulta: T, sp: URLSearchParams): T {
   if (cg) q = q.eq("custom_fields->>categoria", cg);
   if (sl) q = q.eq("custom_fields->>status_lead", sl);
   if (tl) q = q.eq("custom_fields->>tipo_lead", tl);
+  // Pedidos de 11/12/2026: origem automática (coluna calculada, migration 5022), origem manual e feira.
+  const oa = sp.get("oa")?.trim();
+  const om = sp.get("om")?.trim();
+  const fe = sp.get("fe")?.trim();
+  if (oa) q = q.eq("origem_automatica", oa);
+  if (om) q = q.eq("custom_fields->>fonte_manual", om);
+  if (fe) q = q.eq("custom_fields->>feira_evento", fe);
   if (de && DIA.test(de)) q = q.gte("created_at", `${de}T00:00:00${FUSO}`);
   if (ate && DIA.test(ate)) q = q.lt("created_at", `${diaSeguinte(ate)}T00:00:00${FUSO}`);
   return q as unknown as T;

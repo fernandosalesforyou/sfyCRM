@@ -3,7 +3,7 @@
  *
  * `source = "importado"` não diz nada a quem vende: aqui ele abre na base de onde o negócio veio
  * (Salesforce parceiros / venda direta, RD Station) e, quando o RD guardou, na fonte real.
- * Espelho de `fn_sfy_origem_legivel` (migration 5018), que os relatórios usam.
+ * Espelho de `fn_sfy_origem_legivel` (migration 5022), que os relatórios usam.
  */
 export function origemLegivel(source: string | null | undefined, meta: Record<string, unknown> | null | undefined): string {
   const m = meta ?? {};
@@ -22,6 +22,7 @@ export function origemLegivel(source: string | null | undefined, meta: Record<st
     const utm = texto("utm_source").toLowerCase();
     if ("ad_id" in m || "campaign_id" in m || /facebook|meta|instagram|^fb$|^ig$/.test(utm)) return "Meta Ads (formulário)";
   }
-  if (s === "manual") return "Cadastro manual";
+  if (s === "manual" || s === "sem_identificacao") return "Cadastro manual";
+  if (s === "whatsapp" || s === "whatsapp_operador") return "WhatsApp";
   return s;
 }

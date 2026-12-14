@@ -102,6 +102,17 @@ export const TOOLS_FUNIL = declararTools([
     pacotes: ["organizar"],
   },
   {
+    // sfy (documento da IA de 11/12/2026): o funil do assunto (Peças, ADM, Candidatos, licitação).
+    name: "crm_encaminhar_assunto",
+    category: "write",
+    rotulo: "Levar o negócio ao funil do assunto",
+    explicacao:
+      "Quando a conversa é sobre peças, licitação, pedido, assistência técnica, currículo ou parceria, leva o negócio ao funil e à etapa certos.",
+    oQueToca: "Funil de vendas",
+    risco: "atencao",
+    pacotes: ["organizar"],
+  },
+  {
     name: "crm_retomar_lead",
     category: "write",
     rotulo: "Retomar negócio encerrado como novo",

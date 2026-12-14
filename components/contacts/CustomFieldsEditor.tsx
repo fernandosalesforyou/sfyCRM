@@ -277,6 +277,11 @@ export function CustomFieldsEditor({ fields, value, onChange, mode, disabled, cl
                     <SelectValue placeholder={t("Selecione…")} />
                   </SelectTrigger>
                   <SelectContent>
+                    {/* sfy: valor gravado fora da lista (ex.: origem manual que repete a automática)
+                        continua visível, em vez de o campo parecer vazio. */}
+                    {typeof v === "string" && v !== "" && !f.options?.some((o) => o.value === v) && (
+                      <SelectItem value={v}>{v}</SelectItem>
+                    )}
                     {f.options?.map((o) => (
                       <SelectItem key={o.value} value={o.value}>
                         {o.label}
