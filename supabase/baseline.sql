@@ -75085,6 +75085,762 @@ create trigger trg_contacts_anonimizado_sfy_pos_venda
 
 notify pgrst, 'reload schema';
 
+-- ---- sfy: localidade sem representante vai ao supervisor da região (migration 5014) ----
+-- Espelho da 5014: a atualização reaplica este arquivo, e sem este bloco `fn_sfy_escolher_destino`
+-- voltava ao corpo da 5010 (sem o supervisor da região). Vigiado por
+-- `tests/unit/apendice-do-baseline-nao-diverge-da-cadeia.test.ts`.
+CREATE OR REPLACE FUNCTION public.fn_sfy_escolher_destino(p_org uuid, p_categoria text, p_cidade text, p_uf text, p_simular boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_cidade text := public.fn_sfy_normaliza_cidade(p_cidade);
+  v_uf text := upper(btrim(coalesce(p_uf, '')));
+  v_cat text := lower(btrim(coalesce(p_categoria, '')));
+  v_extra jsonb := jsonb_build_object('simulacao', coalesce(p_simular, false));
+  v_sup public.sfy_supervisores%rowtype;
+  v_par public.sfy_parceiros%rowtype;
+  v_candidatos int;
+  v_elegiveis jsonb;
+begin
+  if v_cat not in ('climabrisa', 'agro') then
+    return jsonb_build_object('motivo', 'sem_destino', 'detalhe', 'categoria_invalida') || v_extra;
+  end if;
+
+  -- Agro: supervisor pelo estado, sem parceiro.
+  if v_cat = 'agro' then
+    select * into v_sup from public.sfy_supervisores
+     where organization_id = p_org and categoria = 'agro' and ativo and v_uf = any (ufs)
+     order by nome limit 1;
+    if not found then
+      select * into v_sup from public.sfy_supervisores
+       where organization_id = p_org and categoria = 'agro' and ativo and padrao
+       order by nome limit 1;
+    end if;
+    if not found then
+      return jsonb_build_object('motivo', 'sem_destino', 'detalhe', 'agro_sem_supervisor') || v_extra;
+    end if;
+    return jsonb_build_object(
+      'motivo', 'agro_por_uf', 'etapa', 'supervisor',
+      'supervisor_id', v_sup.id, 'supervisor_nome', v_sup.nome, 'supervisor_user_id', v_sup.user_id) || v_extra;
+  end if;
+
+  if v_cidade = '' or v_uf !~ '^[A-Z]{2}$' then
+    return jsonb_build_object('motivo', 'sem_destino', 'detalhe', 'cidade_ou_uf_ausente') || v_extra;
+  end if;
+
+  -- Climabrisa: parceiros ativos, certificados e recebendo, com como ser avisados, que atendem a cidade.
+  select count(*),
+         jsonb_agg(jsonb_build_object('codigo', x.codigo, 'nome', x.nome)
+                   order by x.ultimo_recebimento_em asc nulls first, x.codigo asc)
+    into v_candidatos, v_elegiveis
+    from (
+      select p.codigo, p.nome, p.ultimo_recebimento_em
+        from public.sfy_parceiro_cidades c
+        join public.sfy_parceiros p on p.id = c.parceiro_id
+       where c.organization_id = p_org and c.uf = v_uf and c.cidade_norm = v_cidade
+         and p.ativo and p.recebe_leads and p.categoria = 'climabrisa'
+         and (coalesce(btrim(p.whatsapp), '') <> '' or coalesce(btrim(p.email), '') <> '')
+    ) x;
+
+  if v_candidatos > 0 then
+    if p_simular then
+      -- Só olha: quem seria o próximo, sem gastar a vez de ninguém.
+      select p.* into v_par
+        from public.sfy_parceiro_cidades c
+        join public.sfy_parceiros p on p.id = c.parceiro_id
+       where c.organization_id = p_org and c.uf = v_uf and c.cidade_norm = v_cidade
+         and p.ativo and p.recebe_leads and p.categoria = 'climabrisa'
+         and (coalesce(btrim(p.whatsapp), '') <> '' or coalesce(btrim(p.email), '') <> '')
+       order by p.ultimo_recebimento_em asc nulls first, p.codigo asc
+       limit 1;
+    else
+      -- Quem recebeu há mais tempo (nunca recebeu vem primeiro); trava a linha para dois
+      -- negócios simultâneos não caírem no mesmo parceiro.
+      select p.* into v_par
+        from public.sfy_parceiro_cidades c
+        join public.sfy_parceiros p on p.id = c.parceiro_id
+       where c.organization_id = p_org and c.uf = v_uf and c.cidade_norm = v_cidade
+         and p.ativo and p.recebe_leads and p.categoria = 'climabrisa'
+         and (coalesce(btrim(p.whatsapp), '') <> '' or coalesce(btrim(p.email), '') <> '')
+       order by p.ultimo_recebimento_em asc nulls first, p.codigo asc
+       limit 1
+         for update of p skip locked;
+      if not found then
+        select p.* into v_par
+          from public.sfy_parceiro_cidades c
+          join public.sfy_parceiros p on p.id = c.parceiro_id
+         where c.organization_id = p_org and c.uf = v_uf and c.cidade_norm = v_cidade
+           and p.ativo and p.recebe_leads and p.categoria = 'climabrisa'
+           and (coalesce(btrim(p.whatsapp), '') <> '' or coalesce(btrim(p.email), '') <> '')
+         order by p.ultimo_recebimento_em asc nulls first, p.codigo asc
+         limit 1
+           for update of p;
+      end if;
+      update public.sfy_parceiros set ultimo_recebimento_em = clock_timestamp(), updated_at = now()
+       where id = v_par.id;
+    end if;
+    select * into v_sup from public.sfy_supervisores
+     where id = v_par.supervisor_id and organization_id = p_org and ativo;
+    return jsonb_build_object(
+      'motivo', case when v_candidatos = 1 then 'parceiro_unico' else 'rodizio' end,
+      'etapa', 'representante',
+      'parceiro_id', v_par.id, 'parceiro_codigo', v_par.codigo, 'parceiro_nome', v_par.nome,
+      'supervisor_id', v_sup.id, 'supervisor_nome', v_sup.nome, 'supervisor_user_id', v_sup.user_id,
+      'elegiveis', v_elegiveis) || v_extra;
+  end if;
+
+  -- Sem parceiro elegível na cidade: supervisor da cidade (refeito por fn_sfy_recalcular_cidades_supervisor).
+  select s.* into v_sup
+    from public.sfy_cidade_supervisor cs
+    join public.sfy_supervisores s on s.id = cs.supervisor_id
+   where cs.organization_id = p_org and cs.uf = v_uf and cs.cidade_norm = v_cidade and s.ativo;
+  if found then
+    return jsonb_build_object(
+      'motivo', 'supervisor_da_cidade', 'etapa', 'supervisor',
+      'supervisor_id', v_sup.id, 'supervisor_nome', v_sup.nome, 'supervisor_user_id', v_sup.user_id) || v_extra;
+  end if;
+
+  -- Localidade sem representante e fora das tabelas: o supervisor da região, ou seja, quem cobre
+  -- mais cidades naquele estado (decisão da cliente, 01/12/2026).
+  select s.* into v_sup
+    from public.sfy_cidade_supervisor cs
+    join public.sfy_supervisores s on s.id = cs.supervisor_id
+   where cs.organization_id = p_org and cs.uf = v_uf and s.ativo and s.categoria = 'climabrisa'
+   group by s.id
+   order by count(*) desc, s.nome
+   limit 1;
+  if found then
+    return jsonb_build_object(
+      'motivo', 'supervisor_da_regiao', 'etapa', 'supervisor',
+      'supervisor_id', v_sup.id, 'supervisor_nome', v_sup.nome, 'supervisor_user_id', v_sup.user_id) || v_extra;
+  end if;
+
+  -- Cidade fora de todas as tabelas: o supervisor padrão da Climabrisa, se houver.
+  select * into v_sup from public.sfy_supervisores
+   where organization_id = p_org and categoria = 'climabrisa' and ativo and padrao
+   order by nome limit 1;
+  if found then
+    return jsonb_build_object(
+      'motivo', 'supervisor_padrao', 'etapa', 'supervisor',
+      'supervisor_id', v_sup.id, 'supervisor_nome', v_sup.nome, 'supervisor_user_id', v_sup.user_id) || v_extra;
+  end if;
+
+  return jsonb_build_object('motivo', 'sem_destino', 'detalhe', 'cidade_sem_cobertura') || v_extra;
+end;
+$function$;
+
+-- ---- sfy: regra "Edita só os seus" (migration 5016) ----
+-- Espelho da 5016: sem este bloco a instalação nova e a atualização ficavam sem a coluna, a função e o gatilho.
+alter table public.sfy_permissoes_do_membro
+  add column if not exists edita_so_os_seus boolean not null default false;
+
+comment on column public.sfy_permissoes_do_membro.edita_so_os_seus is
+  'sfy (5016): o atendente só altera negócios dos quais é dono (owner_user_id), mesmo vendo todos. Aplicado pelo gatilho trg_zz_sfy_edita_so_os_seus.';
+
+create or replace function public.fn_sfy_edita_so_os_seus(p_org uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.sfy_permissoes_do_membro p
+     where p.organization_id = p_org
+       and p.organization_id in (select public.fn_user_org_ids())
+       and p.user_id = auth.uid()
+       and p.edita_so_os_seus
+  );
+$$;
+revoke all on function public.fn_sfy_edita_so_os_seus(uuid) from public, anon, authenticated;
+grant execute on function public.fn_sfy_edita_so_os_seus(uuid) to service_role;
+
+create or replace function public.fn_sfy_guarda_edita_so_os_seus()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  -- Escrita sem usuário (service role: automações, workers, integrações).
+  if auth.uid() is null then
+    return new;
+  end if;
+  if old.owner_user_id is not distinct from auth.uid() then
+    return new;
+  end if;
+  if public.fn_is_platform_admin_full() or public.fn_role_at_least(old.organization_id, 'manager') then
+    return new;
+  end if;
+  if not public.fn_sfy_edita_so_os_seus(old.organization_id) then
+    return new;
+  end if;
+  raise exception 'sfy_edit_own_only'
+    using errcode = '42501',
+          hint = 'Você pode ver este negócio, mas só o responsável por ele pode alterá-lo.';
+end;
+$$;
+revoke all on function public.fn_sfy_guarda_edita_so_os_seus() from public;
+revoke execute on function public.fn_sfy_guarda_edita_so_os_seus() from anon;
+grant execute on function public.fn_sfy_guarda_edita_so_os_seus() to authenticated, service_role;
+
+drop trigger if exists trg_zz_sfy_edita_so_os_seus on public.crm_leads;
+create trigger trg_zz_sfy_edita_so_os_seus
+  before update on public.crm_leads
+  for each row execute function public.fn_sfy_guarda_edita_so_os_seus();
+
+notify pgrst, 'reload schema';
+
+-- ---- sfy: empresa padrão do contato e origem em palavras (migration 5018) ----
+-- Espelho da 5018: empresa automática do contato, padrões do negócio novo e título pela empresa.
+-- ── Origem automática em palavras ────────────────────────────────────────────
+-- "importado" não diz nada a quem vende: abre na base de onde o negócio veio e, quando o RD
+-- guardou, na fonte real. O espelho em TypeScript é lib/sfy/origem-legivel.ts.
+create or replace function public.fn_sfy_origem_legivel(p_source text, p_meta jsonb)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case
+    when coalesce(p_source, '') = 'importado' then
+      case
+        when coalesce(nullif(btrim(p_meta->>'fonte_rd'), ''), 'Desconhecido') <> 'Desconhecido'
+          then 'RD Station: ' || btrim(p_meta->>'fonte_rd')
+        when p_meta->>'origem_base' ilike 'RD%' then 'RD Station'
+        when p_meta->>'origem_base' ilike '%venda direta%' then 'Salesforce (venda direta)'
+        when p_meta->>'origem_base' ilike 'SF%' then 'Salesforce (parceiros)'
+        else 'Importado'
+      end
+    when coalesce(p_source, '') = 'webhook'
+         and (p_meta ? 'ad_id' or p_meta ? 'campaign_id' or p_meta->>'utm_source' ilike any (array['%facebook%', '%meta%', '%instagram%', 'fb', 'ig']))
+      then 'Meta Ads (formulário)'
+    else coalesce(nullif(btrim(p_source), ''), '')
+  end
+$$;
+
+create or replace function public.fn_sfy_relatorio_por_origem(
+  p_org uuid,
+  p_de timestamptz,
+  p_ate timestamptz,
+  p_incluir_historico boolean default false
+) returns table (
+  origem text,
+  moeda text,
+  leads bigint,
+  ganhos bigint,
+  perdidos bigint,
+  valor_ganho_centavos bigint
+)
+language sql stable
+set search_path = public
+as $$
+  select
+    public.fn_sfy_origem_legivel(l.source, l.source_metadata) as origem,
+    coalesce(nullif(btrim(l.currency), ''), '') as moeda,
+    count(*) as leads,
+    count(*) filter (where l.status = 'won') as ganhos,
+    count(*) filter (where l.status = 'lost') as perdidos,
+    coalesce(sum(l.value_cents) filter (where l.status = 'won'), 0)::bigint as valor_ganho_centavos
+  from public.crm_leads l
+  where l.organization_id = p_org
+    and l.created_at >= p_de and l.created_at < p_ate
+    and (p_incluir_historico or not ('historico-em-aberto' = any (l.tags)))
+  group by 1, 2
+$$;
+
+-- ── Empresa do contato: nunca fica em branco ─────────────────────────────────
+-- Regra da cliente: todo negócio tem empresa; pessoa física usa o nome do contato. Quando o
+-- contato de um negócio novo ainda não tem empresa, o sistema cria uma com o nome dele. Quem
+-- atende troca pela empresa certa no bloco "Empresa" da ficha.
+create or replace function public.fn_sfy_garante_empresa_do_contato(p_contato uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_org uuid;
+  v_pessoa uuid;
+  v_nome text;
+  v_empresa uuid;
+begin
+  if p_contato is null then return null; end if;
+  if not exists (select 1 from public.platform_config where chave = 'MODULO_CRM_B2B' and valor = 'ligado') then
+    return null;
+  end if;
+  select c.organization_id, c.person_id,
+         nullif(btrim(regexp_replace(coalesce(c.name, c.display_name, c.phone_number, ''), '\s+', ' ', 'g')), '')
+    into v_org, v_pessoa, v_nome
+    from public.contacts c where c.id = p_contato;
+  if v_org is null or v_nome is null then return null; end if;
+
+  if v_pessoa is null then
+    insert into public.people (organization_id, full_name, normalized_name)
+    values (v_org, left(v_nome, 300), lower(public.unaccent(left(v_nome, 300))))
+    returning id into v_pessoa;
+    update public.contacts set person_id = v_pessoa where id = p_contato and person_id is null;
+  end if;
+
+  select cp.company_id into v_empresa
+    from public.company_people cp
+   where cp.organization_id = v_org and cp.person_id = v_pessoa
+   order by cp.is_primary desc limit 1;
+  if v_empresa is null then
+    insert into public.companies (organization_id, legal_name, trade_name)
+    values (v_org, left(v_nome, 300), left(v_nome, 300))
+    returning id into v_empresa;
+    insert into public.company_people (organization_id, company_id, person_id, is_primary)
+    values (v_org, v_empresa, v_pessoa, true);
+  end if;
+  return v_empresa;
+end;
+$$;
+revoke all on function public.fn_sfy_garante_empresa_do_contato(uuid) from public, anon, authenticated;
+grant execute on function public.fn_sfy_garante_empresa_do_contato(uuid) to service_role;
+
+-- Antes de nascer: padrões dos campos e o título pela empresa que o contato JÁ tem.
+create or replace function public.fn_sfy_lead_padroes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_cf jsonb := coalesce(new.custom_fields, '{}'::jsonb);
+  v_form text := coalesce(v_cf->>'formulario_meta', '');
+  v_funil text;
+  v_empresa text;
+begin
+  if not exists (select 1 from public.platform_config where chave = 'MODULO_CRM_B2B' and valor = 'ligado') then
+    return new;
+  end if;
+  select p.name into v_funil from public.crm_pipelines p where p.id = new.pipeline_id;
+
+  -- Categoria (Climabrisa x Agro) pelo formulário de origem, quando ninguém informou.
+  if coalesce(v_cf->>'categoria', '') = '' and v_form <> '' then
+    v_cf := v_cf || jsonb_build_object('categoria', case when v_form ilike '%agro%' then 'Climabrisa Agro' else 'Climabrisa' end);
+  end if;
+  if coalesce(v_cf->>'status_lead', '') = '' then
+    v_cf := v_cf || jsonb_build_object('status_lead', 'Novo');
+  end if;
+  if coalesce(v_cf->>'tipo_lead', '') = '' then
+    v_cf := v_cf || jsonb_build_object('tipo_lead', case when v_funil ilike 'Candidatos%' then 'Candidato a representante' else 'Cliente' end);
+  end if;
+  new.custom_fields := v_cf;
+
+  -- Título = nome da empresa, quando o contato já tem uma.
+  if new.contact_id is not null then
+    select coalesce(nullif(btrim(e.trade_name), ''), nullif(btrim(e.legal_name), '')) into v_empresa
+      from public.contacts c
+      join public.company_people cp on cp.person_id = c.person_id and cp.organization_id = c.organization_id
+      join public.companies e on e.id = cp.company_id
+     where c.id = new.contact_id
+     order by cp.is_primary desc limit 1;
+    if v_empresa is not null and length(v_empresa) >= 2 then
+      new.title := left(v_empresa, 200);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sfy_lead_padroes on public.crm_leads;
+create trigger trg_sfy_lead_padroes
+  before insert on public.crm_leads
+  for each row execute function public.fn_sfy_lead_padroes();
+
+-- Depois de nascer (ou de trocar o contato): garante a empresa do contato.
+create or replace function public.fn_sfy_lead_garante_empresa()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.contact_id is not null then
+    perform public.fn_sfy_garante_empresa_do_contato(new.contact_id);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_sfy_lead_garante_empresa on public.crm_leads;
+create trigger trg_sfy_lead_garante_empresa
+  after insert or update of contact_id on public.crm_leads
+  for each row execute function public.fn_sfy_lead_garante_empresa();
+
+-- ── sfy: 20261210120000_5019_sfy_por_dia_sem_desqualificados.sql ──
+-- manifest: sfy 5019: negócios por dia do mês sem os desqualificados (pedido 19 da 3ª rodada da Mariana)
+drop function if exists public.fn_sfy_painel_comercial(uuid, date);
+drop function if exists public.fn_sfy_painel_comercial(uuid, date, date);
+create or replace function public.fn_sfy_painel_comercial(p_org uuid, p_desde date default null, p_ate date default null, p_categoria text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v jsonb;
+begin
+  if not exists (
+    select 1 from public.user_organizations uo
+     where uo.organization_id = p_org and uo.user_id = auth.uid()
+       and uo.role in ('owner', 'admin', 'manager')
+  ) then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+
+  with base as (
+    select l.id, l.status, l.value_cents, l.created_at, l.closed_at, l.pipeline_id, l.stage_id,
+           nullif(l.custom_fields->>'supervisor', '') as supervisor,
+           nullif(l.custom_fields->>'parceiro_responsavel', '') as parceiro,
+           upper(nullif(l.custom_fields->>'uf', '')) as uf,
+           nullif(l.custom_fields->>'categoria', '') as categoria
+      from public.crm_leads l
+     where l.organization_id = p_org and l.status <> 'archived'
+       and (p_desde is null or l.created_at >= p_desde)
+       and (p_ate is null or l.created_at < p_ate + 1)
+       and (p_categoria is null
+            or coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') = p_categoria)
+  ),
+  -- Mês corrente (fuso de Brasília), sem o filtro de período: é o "gerados por dia neste mês".
+  mes as (
+    select (l.created_at at time zone 'America/Sao_Paulo')::date as dia, l.status
+      from public.crm_leads l
+     where l.organization_id = p_org and l.status <> 'archived'
+       and l.created_at >= (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')
+       -- Fora: Status do lead "Não qualificado" e a fase Desqualificado / Não qualificado.
+       and coalesce(l.custom_fields->>'status_lead', '') not ilike 'n_o qualificad%'
+       and not exists (select 1 from public.crm_stages st
+                        where st.id = l.stage_id
+                          and (st.name ilike 'desqualificad%' or st.name ilike 'n_o qualificad%'))
+       and (p_categoria is null
+            or coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') = p_categoria)
+  )
+  select jsonb_build_object(
+    'kpis', (select jsonb_build_object(
+        'total', count(*),
+        'abertos', count(*) filter (where status = 'open'),
+        'ganhos', count(*) filter (where status = 'won'),
+        'perdidos', count(*) filter (where status = 'lost'),
+        'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0),
+        'valor_aberto', coalesce(sum(value_cents) filter (where status = 'open'), 0),
+        'ganhos_com_valor', count(*) filter (where status = 'won' and value_cents > 0),
+        'parceiros_ativos', count(distinct parceiro) filter (where status = 'open'))
+      from base),
+    'por_mes', coalesce((select jsonb_agg(m order by m->>'mes') from (
+        select jsonb_build_object('mes', to_char(date_trunc('month', created_at at time zone 'America/Sao_Paulo'), 'YYYY-MM'),
+               'criados', count(*), 'ganhos', count(*) filter (where status = 'won'),
+               'perdidos', count(*) filter (where status = 'lost'),
+               'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0)) m
+          from base group by 1 is not null, date_trunc('month', created_at at time zone 'America/Sao_Paulo')) x), '[]'::jsonb),
+    'por_etapa', coalesce((select jsonb_agg(jsonb_build_object('funil', p.name, 'etapa', s.name, 'pos', s.position,
+               'qtd', (select count(*) from base b where b.stage_id = s.id),
+               'valor', (select coalesce(sum(value_cents), 0) from base b where b.stage_id = s.id)) order by p.position, s.position)
+          from public.crm_pipelines p join public.crm_stages s on s.pipeline_id = p.id
+         where p.organization_id = p_org and p.is_default and not s.is_archived), '[]'::jsonb),
+    'por_funil', coalesce((select jsonb_agg(jsonb_build_object('nome', p.name, 'qtd', c.qtd) order by c.qtd desc)
+          from (select pipeline_id, count(*) qtd from base group by 1) c join public.crm_pipelines p on p.id = c.pipeline_id), '[]'::jsonb),
+    'por_supervisor', coalesce((select jsonb_agg(x order by (x->>'total')::int desc) from (
+        select jsonb_build_object('nome', supervisor, 'total', count(*), 'abertos', count(*) filter (where status = 'open'),
+               'ganhos', count(*) filter (where status = 'won'), 'perdidos', count(*) filter (where status = 'lost'),
+               'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0),
+               'valor_aberto', coalesce(sum(value_cents) filter (where status = 'open'), 0)) x
+          from base where supervisor is not null group by supervisor order by count(*) desc limit 12) y), '[]'::jsonb),
+    'por_parceiro', coalesce((select jsonb_agg(x order by (x->>'valor_ganho')::bigint desc, (x->>'total')::int desc) from (
+        select jsonb_build_object('codigo', b.parceiro, 'nome', coalesce(sp.nome, b.parceiro), 'total', count(*),
+               'abertos', count(*) filter (where b.status = 'open'),
+               'ganhos', count(*) filter (where b.status = 'won'),
+               'perdidos', count(*) filter (where b.status = 'lost'),
+               'valor_ganho', coalesce(sum(b.value_cents) filter (where b.status = 'won'), 0)) x
+          from base b left join public.sfy_parceiros sp on sp.organization_id = p_org and sp.codigo::text = b.parceiro
+         where b.parceiro is not null group by b.parceiro, sp.nome
+         ) y), '[]'::jsonb),
+    'por_uf', coalesce((select jsonb_agg(x order by (x->>'qtd')::int desc) from (
+        select jsonb_build_object('uf', uf, 'qtd', count(*), 'ganhos', count(*) filter (where status = 'won')) x
+          from base where uf is not null and length(uf) = 2 group by uf order by count(*) desc limit 15) y), '[]'::jsonb),
+    'por_categoria', coalesce((select jsonb_agg(jsonb_build_object('nome', categoria, 'qtd', qtd) order by qtd desc)
+          from (select coalesce(categoria, 'Sem categoria') categoria, count(*) qtd from base group by 1) c), '[]'::jsonb),
+    'por_dia', coalesce((select jsonb_agg(jsonb_build_object('dia', to_char(d.dia, 'YYYY-MM-DD'),
+               'criados', (select count(*) from mes m where m.dia = d.dia),
+               'ganhos', (select count(*) from mes m where m.dia = d.dia and m.status = 'won')) order by d.dia)
+          from (select generate_series(date_trunc('month', now() at time zone 'America/Sao_Paulo')::date,
+                                       (now() at time zone 'America/Sao_Paulo')::date, interval '1 day')::date as dia) d), '[]'::jsonb),
+    'categorias', coalesce((select jsonb_agg(c order by c) from (
+        select distinct coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') c
+          from public.crm_leads l where l.organization_id = p_org and l.status <> 'archived') z), '[]'::jsonb)
+  ) into v;
+  return v;
+end;
+$$;
+
+revoke all on function public.fn_sfy_painel_comercial(uuid, date, date, text) from public, anon;
+grant execute on function public.fn_sfy_painel_comercial(uuid, date, date, text) to authenticated;
+
+-- ── sfy: 20261210130000_5020_sfy_empresa_pelo_campo_do_negocio.sql ──
+-- manifest: sfy 5020: o campo "empresa" do negócio (digitado na criação, na ficha ou gravado pela IA) liga a empresa ao contato e vira o título (3ª rodada da Mariana, pedido 8)
+--
+-- Regra da cliente (10/12/2026): contato e empresa são obrigatórios na criação do negócio, e a IA
+-- pergunta o nome da empresa. O nome chega no campo personalizado `empresa` do negócio. Aqui:
+--   1. acha a empresa da organização com o mesmo nome (sem diferenciar maiúsculas e acentos) ou cria;
+--   2. liga essa empresa ao contato como a principal (sai a ligação anterior, como na rota
+--      /api/v1/sfy/empresa-do-contato faz);
+--   3. o título dos negócios do contato vira o nome da empresa.
+-- O "nome do contato como empresa" (5018) continua só como reserva para o que chega sem empresa
+-- (formulário da Meta, webhook). Este gatilho roda antes dele (ordem alfabética), então quando o
+-- campo vem preenchido a reserva não cria nada.
+
+create or replace function public.fn_sfy_liga_empresa_por_nome(p_contato uuid, p_nome text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_org uuid;
+  v_pessoa uuid;
+  v_contato_nome text;
+  v_nome text := nullif(btrim(regexp_replace(coalesce(p_nome, ''), '\s+', ' ', 'g')), '');
+  v_empresa uuid;
+begin
+  if p_contato is null or v_nome is null or length(v_nome) < 2 then return null; end if;
+  if not exists (select 1 from public.platform_config where chave = 'MODULO_CRM_B2B' and valor = 'ligado') then
+    return null;
+  end if;
+  v_nome := left(v_nome, 300);
+
+  select c.organization_id, c.person_id,
+         nullif(btrim(regexp_replace(coalesce(c.name, c.display_name, c.phone_number, ''), '\s+', ' ', 'g')), '')
+    into v_org, v_pessoa, v_contato_nome
+    from public.contacts c where c.id = p_contato;
+  if v_org is null then return null; end if;
+
+  if v_pessoa is null then
+    insert into public.people (organization_id, full_name, normalized_name)
+    values (v_org, left(coalesce(v_contato_nome, v_nome), 300), lower(public.unaccent(left(coalesce(v_contato_nome, v_nome), 300))))
+    returning id into v_pessoa;
+    update public.contacts set person_id = v_pessoa where id = p_contato and person_id is null;
+  end if;
+
+  -- Já ligada a uma empresa com este nome? Nada a trocar.
+  select cp.company_id into v_empresa
+    from public.company_people cp
+    join public.companies e on e.id = cp.company_id
+   where cp.organization_id = v_org and cp.person_id = v_pessoa
+     and lower(public.unaccent(coalesce(nullif(btrim(e.trade_name), ''), e.legal_name, ''))) = lower(public.unaccent(v_nome))
+   limit 1;
+
+  if v_empresa is null then
+    select e.id into v_empresa
+      from public.companies e
+     where e.organization_id = v_org
+       and lower(public.unaccent(coalesce(nullif(btrim(e.trade_name), ''), e.legal_name, ''))) = lower(public.unaccent(v_nome))
+     order by e.created_at
+     limit 1;
+    if v_empresa is null then
+      insert into public.companies (organization_id, legal_name, trade_name)
+      values (v_org, v_nome, v_nome)
+      returning id into v_empresa;
+    end if;
+    delete from public.company_people
+     where organization_id = v_org and person_id = v_pessoa and company_id <> v_empresa;
+    insert into public.company_people (organization_id, company_id, person_id, is_primary)
+    values (v_org, v_empresa, v_pessoa, true)
+    on conflict (company_id, person_id) do update set is_primary = true;
+  end if;
+
+  update public.crm_leads
+     set title = left(v_nome, 200)
+   where organization_id = v_org and contact_id = p_contato
+     and title is distinct from left(v_nome, 200);
+  return v_empresa;
+end;
+$$;
+
+revoke all on function public.fn_sfy_liga_empresa_por_nome(uuid, text) from public, anon, authenticated;
+grant execute on function public.fn_sfy_liga_empresa_por_nome(uuid, text) to service_role;
+
+create or replace function public.fn_sfy_lead_empresa_do_campo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.contact_id is not null
+     and coalesce(btrim(new.custom_fields->>'empresa'), '') <> ''
+     and (tg_op = 'INSERT'
+          or coalesce(old.custom_fields->>'empresa', '') is distinct from coalesce(new.custom_fields->>'empresa', '')
+          or old.contact_id is distinct from new.contact_id) then
+    perform public.fn_sfy_liga_empresa_por_nome(new.contact_id, new.custom_fields->>'empresa');
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_sfy_lead_empresa_do_campo on public.crm_leads;
+create trigger trg_sfy_lead_empresa_do_campo
+  after insert or update of custom_fields, contact_id on public.crm_leads
+  for each row execute function public.fn_sfy_lead_empresa_do_campo();
+
+-- ── sfy: 20261211100000_5021_sfy_desqualificado_sem_parceiro.sql ──
+-- manifest: sfy 5021: negócio na fase Desqualificado fica sem parceiro e sem supervisor (3ª rodada da Mariana, pedido 17)
+--
+-- Regra da cliente (11/12/2026): funis Vendas e Peças com as fases Desqualificado / Em negociação
+-- por supervisor / Em negociação por representante / Aguardando faturamento / Ganho / Perdido.
+-- Na fase Desqualificado o negócio não tem parceiro nem supervisor, então nenhum aviso sai para eles.
+-- Aqui: ao criar o negócio ou mudar de fase para uma fase cujo nome começa com "Desqualificad",
+-- os campos `parceiro_responsavel` e `supervisor` saem de `custom_fields`. O dono do negócio fica.
+
+create or replace function public.fn_sfy_desqualificado_sem_parceiro()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.stage_id is null then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.stage_id is not distinct from old.stage_id then
+    return new;
+  end if;
+  if exists (
+    select 1 from public.crm_stages s
+    where s.id = new.stage_id and s.name ilike 'desqualificad%'
+  ) then
+    new.custom_fields := coalesce(new.custom_fields, '{}'::jsonb) - 'parceiro_responsavel' - 'supervisor';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sfy_desqualificado_sem_parceiro on public.crm_leads;
+create trigger trg_sfy_desqualificado_sem_parceiro
+  before insert or update of stage_id on public.crm_leads
+  for each row execute function public.fn_sfy_desqualificado_sem_parceiro();
+
+-- ── sfy: 20261211110000_5022_sfy_origem_manual_e_filtros.sql ──
+-- manifest: sfy 5022: origem manual nunca vazia (repete a automática) e origens filtráveis no funil (pedidos da Mariana de 11/12/2026)
+--
+-- Regra da cliente (11/12/2026): "Origem manual" é obrigatória; quando o lead é gerado
+-- automaticamente, ela repete a origem automática; e as duas são filtros dos funis.
+--   1. `fn_sfy_origem_legivel`: WhatsApp e cadastro manual também em palavras (espelho de
+--      lib/sfy/origem-legivel.ts);
+--   2. `origem_automatica(crm_leads)`: coluna calculada do PostgREST, para filtrar pela consulta;
+--   3. gatilho: nos funis com o campo `fonte_manual`, o valor vazio vira a origem automática
+--      (cadastro manual: "Inserção manual"), e apagar um valor existente o mantém;
+--   4. `fn_sfy_origens_do_funil`: as opções dos filtros (só service_role).
+
+create or replace function public.fn_sfy_origem_legivel(p_source text, p_meta jsonb)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case
+    when coalesce(p_source, '') = 'importado' then
+      case
+        when coalesce(nullif(btrim(p_meta->>'fonte_rd'), ''), 'Desconhecido') <> 'Desconhecido'
+          then 'RD Station: ' || btrim(p_meta->>'fonte_rd')
+        when p_meta->>'origem_base' ilike 'RD%' then 'RD Station'
+        when p_meta->>'origem_base' ilike '%venda direta%' then 'Salesforce (venda direta)'
+        when p_meta->>'origem_base' ilike 'SF%' then 'Salesforce (parceiros)'
+        else 'Importado'
+      end
+    when coalesce(p_source, '') = 'webhook'
+         and (p_meta ? 'ad_id' or p_meta ? 'campaign_id' or p_meta->>'utm_source' ilike any (array['%facebook%', '%meta%', '%instagram%', 'fb', 'ig']))
+      then 'Meta Ads (formulário)'
+    when btrim(coalesce(p_source, '')) in ('manual', 'sem_identificacao') then 'Cadastro manual'
+    when btrim(coalesce(p_source, '')) in ('whatsapp', 'whatsapp_operador') then 'WhatsApp'
+    else coalesce(nullif(btrim(p_source), ''), '')
+  end
+$$;
+
+create or replace function public.origem_automatica(p_lead public.crm_leads)
+returns text
+language sql
+stable
+set search_path = public, pg_temp
+as $$
+  select public.fn_sfy_origem_legivel(p_lead.source, p_lead.source_metadata)
+$$;
+revoke all on function public.origem_automatica(public.crm_leads) from public, anon;
+grant execute on function public.origem_automatica(public.crm_leads) to authenticated, service_role;
+
+create or replace function public.fn_sfy_origem_manual_repete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_auto text;
+begin
+  if coalesce(btrim(new.custom_fields->>'fonte_manual'), '') <> '' then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.crm_pipelines p
+     where p.id = new.pipeline_id
+       and p.settings @> '{"fields": [{"key": "fonte_manual"}]}'::jsonb
+  ) then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    v_auto := nullif(btrim(old.custom_fields->>'fonte_manual'), '');
+  end if;
+  if v_auto is null then
+    v_auto := public.fn_sfy_origem_legivel(new.source, new.source_metadata);
+    if v_auto in ('', 'Cadastro manual') then
+      v_auto := 'Inserção manual';
+    end if;
+  end if;
+  new.custom_fields := coalesce(new.custom_fields, '{}'::jsonb) || jsonb_build_object('fonte_manual', v_auto);
+  return new;
+end;
+$$;
+revoke all on function public.fn_sfy_origem_manual_repete() from public, anon, authenticated;
+
+-- Roda depois de `trg_sfy_origem_manual` (ordem alfabética), que define o `source` do cadastro manual.
+drop trigger if exists trg_sfy_origem_manual_repete on public.crm_leads;
+create trigger trg_sfy_origem_manual_repete
+  before insert or update of custom_fields, pipeline_id on public.crm_leads
+  for each row execute function public.fn_sfy_origem_manual_repete();
+
+create or replace function public.fn_sfy_origens_do_funil(p_org uuid, p_funil uuid)
+returns table (tipo text, valor text, total bigint)
+language sql
+stable
+set search_path = public, pg_temp
+as $$
+  select 'automatica', public.fn_sfy_origem_legivel(l.source, l.source_metadata), count(*)
+    from public.crm_leads l
+   where l.organization_id = p_org and l.pipeline_id = p_funil and l.status <> 'archived'
+   group by 2
+  union all
+  select 'manual', btrim(l.custom_fields->>'fonte_manual'), count(*)
+    from public.crm_leads l
+   where l.organization_id = p_org and l.pipeline_id = p_funil and l.status <> 'archived'
+     and coalesce(btrim(l.custom_fields->>'fonte_manual'), '') <> ''
+   group by 2
+$$;
+revoke all on function public.fn_sfy_origens_do_funil(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.fn_sfy_origens_do_funil(uuid, uuid) to service_role;
+
+notify pgrst, 'reload schema';
+
+-- ---- sfy: funções de gatilho sem EXECUTE de usuário (migration 5023) ----
+revoke all on function public.fn_sfy_guarda_edita_so_os_seus() from public, anon, authenticated;
+revoke all on function public.fn_sfy_lead_empresa_do_campo() from public, anon, authenticated;
+revoke all on function public.fn_sfy_lead_garante_empresa() from public, anon, authenticated;
+revoke all on function public.fn_sfy_lead_padroes() from public, anon, authenticated;
+grant execute on function public.fn_sfy_guarda_edita_so_os_seus() to service_role;
+grant execute on function public.fn_sfy_lead_empresa_do_campo() to service_role;
+grant execute on function public.fn_sfy_lead_garante_empresa() to service_role;
+grant execute on function public.fn_sfy_lead_padroes() to service_role;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -80227,366 +80983,5 @@ drop policy if exists tenant_isolation_pagamento_recebimentos_write on public.pa
 -- `fn_aplicar_travas_de_suporte()` percorre `pg_class` no momento em que roda;
 -- sem esta linha a tabela fica sem `support_write_insert/update/delete`.
 do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
-
-notify pgrst, 'reload schema';
-
--- ── sfy: 20261210120000_5019_sfy_por_dia_sem_desqualificados.sql ──
--- manifest: sfy 5019: negócios por dia do mês sem os desqualificados (pedido 19 da 3ª rodada da Mariana)
-drop function if exists public.fn_sfy_painel_comercial(uuid, date);
-drop function if exists public.fn_sfy_painel_comercial(uuid, date, date);
-create or replace function public.fn_sfy_painel_comercial(p_org uuid, p_desde date default null, p_ate date default null, p_categoria text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v jsonb;
-begin
-  if not exists (
-    select 1 from public.user_organizations uo
-     where uo.organization_id = p_org and uo.user_id = auth.uid()
-       and uo.role in ('owner', 'admin', 'manager')
-  ) then
-    raise exception 'sem permissão' using errcode = '42501';
-  end if;
-
-  with base as (
-    select l.id, l.status, l.value_cents, l.created_at, l.closed_at, l.pipeline_id, l.stage_id,
-           nullif(l.custom_fields->>'supervisor', '') as supervisor,
-           nullif(l.custom_fields->>'parceiro_responsavel', '') as parceiro,
-           upper(nullif(l.custom_fields->>'uf', '')) as uf,
-           nullif(l.custom_fields->>'categoria', '') as categoria
-      from public.crm_leads l
-     where l.organization_id = p_org and l.status <> 'archived'
-       and (p_desde is null or l.created_at >= p_desde)
-       and (p_ate is null or l.created_at < p_ate + 1)
-       and (p_categoria is null
-            or coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') = p_categoria)
-  ),
-  -- Mês corrente (fuso de Brasília), sem o filtro de período: é o "gerados por dia neste mês".
-  mes as (
-    select (l.created_at at time zone 'America/Sao_Paulo')::date as dia, l.status
-      from public.crm_leads l
-     where l.organization_id = p_org and l.status <> 'archived'
-       and l.created_at >= (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')
-       -- Fora: Status do lead "Não qualificado" e a fase Desqualificado / Não qualificado.
-       and coalesce(l.custom_fields->>'status_lead', '') not ilike 'n_o qualificad%'
-       and not exists (select 1 from public.crm_stages st
-                        where st.id = l.stage_id
-                          and (st.name ilike 'desqualificad%' or st.name ilike 'n_o qualificad%'))
-       and (p_categoria is null
-            or coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') = p_categoria)
-  )
-  select jsonb_build_object(
-    'kpis', (select jsonb_build_object(
-        'total', count(*),
-        'abertos', count(*) filter (where status = 'open'),
-        'ganhos', count(*) filter (where status = 'won'),
-        'perdidos', count(*) filter (where status = 'lost'),
-        'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0),
-        'valor_aberto', coalesce(sum(value_cents) filter (where status = 'open'), 0),
-        'ganhos_com_valor', count(*) filter (where status = 'won' and value_cents > 0),
-        'parceiros_ativos', count(distinct parceiro) filter (where status = 'open'))
-      from base),
-    'por_mes', coalesce((select jsonb_agg(m order by m->>'mes') from (
-        select jsonb_build_object('mes', to_char(date_trunc('month', created_at at time zone 'America/Sao_Paulo'), 'YYYY-MM'),
-               'criados', count(*), 'ganhos', count(*) filter (where status = 'won'),
-               'perdidos', count(*) filter (where status = 'lost'),
-               'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0)) m
-          from base group by 1 is not null, date_trunc('month', created_at at time zone 'America/Sao_Paulo')) x), '[]'::jsonb),
-    'por_etapa', coalesce((select jsonb_agg(jsonb_build_object('funil', p.name, 'etapa', s.name, 'pos', s.position,
-               'qtd', (select count(*) from base b where b.stage_id = s.id),
-               'valor', (select coalesce(sum(value_cents), 0) from base b where b.stage_id = s.id)) order by p.position, s.position)
-          from public.crm_pipelines p join public.crm_stages s on s.pipeline_id = p.id
-         where p.organization_id = p_org and p.is_default and not s.is_archived), '[]'::jsonb),
-    'por_funil', coalesce((select jsonb_agg(jsonb_build_object('nome', p.name, 'qtd', c.qtd) order by c.qtd desc)
-          from (select pipeline_id, count(*) qtd from base group by 1) c join public.crm_pipelines p on p.id = c.pipeline_id), '[]'::jsonb),
-    'por_supervisor', coalesce((select jsonb_agg(x order by (x->>'total')::int desc) from (
-        select jsonb_build_object('nome', supervisor, 'total', count(*), 'abertos', count(*) filter (where status = 'open'),
-               'ganhos', count(*) filter (where status = 'won'), 'perdidos', count(*) filter (where status = 'lost'),
-               'valor_ganho', coalesce(sum(value_cents) filter (where status = 'won'), 0),
-               'valor_aberto', coalesce(sum(value_cents) filter (where status = 'open'), 0)) x
-          from base where supervisor is not null group by supervisor order by count(*) desc limit 12) y), '[]'::jsonb),
-    'por_parceiro', coalesce((select jsonb_agg(x order by (x->>'valor_ganho')::bigint desc, (x->>'total')::int desc) from (
-        select jsonb_build_object('codigo', b.parceiro, 'nome', coalesce(sp.nome, b.parceiro), 'total', count(*),
-               'abertos', count(*) filter (where b.status = 'open'),
-               'ganhos', count(*) filter (where b.status = 'won'),
-               'perdidos', count(*) filter (where b.status = 'lost'),
-               'valor_ganho', coalesce(sum(b.value_cents) filter (where b.status = 'won'), 0)) x
-          from base b left join public.sfy_parceiros sp on sp.organization_id = p_org and sp.codigo::text = b.parceiro
-         where b.parceiro is not null group by b.parceiro, sp.nome
-         ) y), '[]'::jsonb),
-    'por_uf', coalesce((select jsonb_agg(x order by (x->>'qtd')::int desc) from (
-        select jsonb_build_object('uf', uf, 'qtd', count(*), 'ganhos', count(*) filter (where status = 'won')) x
-          from base where uf is not null and length(uf) = 2 group by uf order by count(*) desc limit 15) y), '[]'::jsonb),
-    'por_categoria', coalesce((select jsonb_agg(jsonb_build_object('nome', categoria, 'qtd', qtd) order by qtd desc)
-          from (select coalesce(categoria, 'Sem categoria') categoria, count(*) qtd from base group by 1) c), '[]'::jsonb),
-    'por_dia', coalesce((select jsonb_agg(jsonb_build_object('dia', to_char(d.dia, 'YYYY-MM-DD'),
-               'criados', (select count(*) from mes m where m.dia = d.dia),
-               'ganhos', (select count(*) from mes m where m.dia = d.dia and m.status = 'won')) order by d.dia)
-          from (select generate_series(date_trunc('month', now() at time zone 'America/Sao_Paulo')::date,
-                                       (now() at time zone 'America/Sao_Paulo')::date, interval '1 day')::date as dia) d), '[]'::jsonb),
-    'categorias', coalesce((select jsonb_agg(c order by c) from (
-        select distinct coalesce(nullif(l.custom_fields->>'categoria', ''), 'Sem categoria') c
-          from public.crm_leads l where l.organization_id = p_org and l.status <> 'archived') z), '[]'::jsonb)
-  ) into v;
-  return v;
-end;
-$$;
-
-revoke all on function public.fn_sfy_painel_comercial(uuid, date, date, text) from public, anon;
-grant execute on function public.fn_sfy_painel_comercial(uuid, date, date, text) to authenticated;
-
--- ── sfy: 20261210130000_5020_sfy_empresa_pelo_campo_do_negocio.sql ──
--- manifest: sfy 5020: o campo "empresa" do negócio (digitado na criação, na ficha ou gravado pela IA) liga a empresa ao contato e vira o título (3ª rodada da Mariana, pedido 8)
---
--- Regra da cliente (10/12/2026): contato e empresa são obrigatórios na criação do negócio, e a IA
--- pergunta o nome da empresa. O nome chega no campo personalizado `empresa` do negócio. Aqui:
---   1. acha a empresa da organização com o mesmo nome (sem diferenciar maiúsculas e acentos) ou cria;
---   2. liga essa empresa ao contato como a principal (sai a ligação anterior, como na rota
---      /api/v1/sfy/empresa-do-contato faz);
---   3. o título dos negócios do contato vira o nome da empresa.
--- O "nome do contato como empresa" (5018) continua só como reserva para o que chega sem empresa
--- (formulário da Meta, webhook). Este gatilho roda antes dele (ordem alfabética), então quando o
--- campo vem preenchido a reserva não cria nada.
-
-create or replace function public.fn_sfy_liga_empresa_por_nome(p_contato uuid, p_nome text)
-returns uuid
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_org uuid;
-  v_pessoa uuid;
-  v_contato_nome text;
-  v_nome text := nullif(btrim(regexp_replace(coalesce(p_nome, ''), '\s+', ' ', 'g')), '');
-  v_empresa uuid;
-begin
-  if p_contato is null or v_nome is null or length(v_nome) < 2 then return null; end if;
-  if not exists (select 1 from public.platform_config where chave = 'MODULO_CRM_B2B' and valor = 'ligado') then
-    return null;
-  end if;
-  v_nome := left(v_nome, 300);
-
-  select c.organization_id, c.person_id,
-         nullif(btrim(regexp_replace(coalesce(c.name, c.display_name, c.phone_number, ''), '\s+', ' ', 'g')), '')
-    into v_org, v_pessoa, v_contato_nome
-    from public.contacts c where c.id = p_contato;
-  if v_org is null then return null; end if;
-
-  if v_pessoa is null then
-    insert into public.people (organization_id, full_name, normalized_name)
-    values (v_org, left(coalesce(v_contato_nome, v_nome), 300), lower(public.unaccent(left(coalesce(v_contato_nome, v_nome), 300))))
-    returning id into v_pessoa;
-    update public.contacts set person_id = v_pessoa where id = p_contato and person_id is null;
-  end if;
-
-  -- Já ligada a uma empresa com este nome? Nada a trocar.
-  select cp.company_id into v_empresa
-    from public.company_people cp
-    join public.companies e on e.id = cp.company_id
-   where cp.organization_id = v_org and cp.person_id = v_pessoa
-     and lower(public.unaccent(coalesce(nullif(btrim(e.trade_name), ''), e.legal_name, ''))) = lower(public.unaccent(v_nome))
-   limit 1;
-
-  if v_empresa is null then
-    select e.id into v_empresa
-      from public.companies e
-     where e.organization_id = v_org
-       and lower(public.unaccent(coalesce(nullif(btrim(e.trade_name), ''), e.legal_name, ''))) = lower(public.unaccent(v_nome))
-     order by e.created_at
-     limit 1;
-    if v_empresa is null then
-      insert into public.companies (organization_id, legal_name, trade_name)
-      values (v_org, v_nome, v_nome)
-      returning id into v_empresa;
-    end if;
-    delete from public.company_people
-     where organization_id = v_org and person_id = v_pessoa and company_id <> v_empresa;
-    insert into public.company_people (organization_id, company_id, person_id, is_primary)
-    values (v_org, v_empresa, v_pessoa, true)
-    on conflict (company_id, person_id) do update set is_primary = true;
-  end if;
-
-  update public.crm_leads
-     set title = left(v_nome, 200)
-   where organization_id = v_org and contact_id = p_contato
-     and title is distinct from left(v_nome, 200);
-  return v_empresa;
-end;
-$$;
-
-revoke all on function public.fn_sfy_liga_empresa_por_nome(uuid, text) from public, anon, authenticated;
-grant execute on function public.fn_sfy_liga_empresa_por_nome(uuid, text) to service_role;
-
-create or replace function public.fn_sfy_lead_empresa_do_campo()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-begin
-  if new.contact_id is not null
-     and coalesce(btrim(new.custom_fields->>'empresa'), '') <> ''
-     and (tg_op = 'INSERT'
-          or coalesce(old.custom_fields->>'empresa', '') is distinct from coalesce(new.custom_fields->>'empresa', '')
-          or old.contact_id is distinct from new.contact_id) then
-    perform public.fn_sfy_liga_empresa_por_nome(new.contact_id, new.custom_fields->>'empresa');
-  end if;
-  return null;
-end;
-$$;
-
-drop trigger if exists trg_sfy_lead_empresa_do_campo on public.crm_leads;
-create trigger trg_sfy_lead_empresa_do_campo
-  after insert or update of custom_fields, contact_id on public.crm_leads
-  for each row execute function public.fn_sfy_lead_empresa_do_campo();
-
--- ── sfy: 20261211100000_5021_sfy_desqualificado_sem_parceiro.sql ──
--- manifest: sfy 5021: negócio na fase Desqualificado fica sem parceiro e sem supervisor (3ª rodada da Mariana, pedido 17)
---
--- Regra da cliente (11/12/2026): funis Vendas e Peças com as fases Desqualificado / Em negociação
--- por supervisor / Em negociação por representante / Aguardando faturamento / Ganho / Perdido.
--- Na fase Desqualificado o negócio não tem parceiro nem supervisor, então nenhum aviso sai para eles.
--- Aqui: ao criar o negócio ou mudar de fase para uma fase cujo nome começa com "Desqualificad",
--- os campos `parceiro_responsavel` e `supervisor` saem de `custom_fields`. O dono do negócio fica.
-
-create or replace function public.fn_sfy_desqualificado_sem_parceiro()
-returns trigger
-language plpgsql
-set search_path = public, pg_temp
-as $$
-begin
-  if new.stage_id is null then
-    return new;
-  end if;
-  if tg_op = 'UPDATE' and new.stage_id is not distinct from old.stage_id then
-    return new;
-  end if;
-  if exists (
-    select 1 from public.crm_stages s
-    where s.id = new.stage_id and s.name ilike 'desqualificad%'
-  ) then
-    new.custom_fields := coalesce(new.custom_fields, '{}'::jsonb) - 'parceiro_responsavel' - 'supervisor';
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists trg_sfy_desqualificado_sem_parceiro on public.crm_leads;
-create trigger trg_sfy_desqualificado_sem_parceiro
-  before insert or update of stage_id on public.crm_leads
-  for each row execute function public.fn_sfy_desqualificado_sem_parceiro();
-
--- ── sfy: 20261211110000_5022_sfy_origem_manual_e_filtros.sql ──
--- manifest: sfy 5022: origem manual nunca vazia (repete a automática) e origens filtráveis no funil (pedidos da Mariana de 11/12/2026)
---
--- Regra da cliente (11/12/2026): "Origem manual" é obrigatória; quando o lead é gerado
--- automaticamente, ela repete a origem automática; e as duas são filtros dos funis.
---   1. `fn_sfy_origem_legivel`: WhatsApp e cadastro manual também em palavras (espelho de
---      lib/sfy/origem-legivel.ts);
---   2. `origem_automatica(crm_leads)`: coluna calculada do PostgREST, para filtrar pela consulta;
---   3. gatilho: nos funis com o campo `fonte_manual`, o valor vazio vira a origem automática
---      (cadastro manual: "Inserção manual"), e apagar um valor existente o mantém;
---   4. `fn_sfy_origens_do_funil`: as opções dos filtros (só service_role).
-
-create or replace function public.fn_sfy_origem_legivel(p_source text, p_meta jsonb)
-returns text
-language sql
-immutable
-set search_path = public, pg_temp
-as $$
-  select case
-    when coalesce(p_source, '') = 'importado' then
-      case
-        when coalesce(nullif(btrim(p_meta->>'fonte_rd'), ''), 'Desconhecido') <> 'Desconhecido'
-          then 'RD Station: ' || btrim(p_meta->>'fonte_rd')
-        when p_meta->>'origem_base' ilike 'RD%' then 'RD Station'
-        when p_meta->>'origem_base' ilike '%venda direta%' then 'Salesforce (venda direta)'
-        when p_meta->>'origem_base' ilike 'SF%' then 'Salesforce (parceiros)'
-        else 'Importado'
-      end
-    when coalesce(p_source, '') = 'webhook'
-         and (p_meta ? 'ad_id' or p_meta ? 'campaign_id' or p_meta->>'utm_source' ilike any (array['%facebook%', '%meta%', '%instagram%', 'fb', 'ig']))
-      then 'Meta Ads (formulário)'
-    when btrim(coalesce(p_source, '')) in ('manual', 'sem_identificacao') then 'Cadastro manual'
-    when btrim(coalesce(p_source, '')) in ('whatsapp', 'whatsapp_operador') then 'WhatsApp'
-    else coalesce(nullif(btrim(p_source), ''), '')
-  end
-$$;
-
-create or replace function public.origem_automatica(p_lead public.crm_leads)
-returns text
-language sql
-stable
-set search_path = public, pg_temp
-as $$
-  select public.fn_sfy_origem_legivel(p_lead.source, p_lead.source_metadata)
-$$;
-revoke all on function public.origem_automatica(public.crm_leads) from public, anon;
-grant execute on function public.origem_automatica(public.crm_leads) to authenticated, service_role;
-
-create or replace function public.fn_sfy_origem_manual_repete()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_auto text;
-begin
-  if coalesce(btrim(new.custom_fields->>'fonte_manual'), '') <> '' then
-    return new;
-  end if;
-  if not exists (
-    select 1 from public.crm_pipelines p
-     where p.id = new.pipeline_id
-       and p.settings @> '{"fields": [{"key": "fonte_manual"}]}'::jsonb
-  ) then
-    return new;
-  end if;
-  if tg_op = 'UPDATE' then
-    v_auto := nullif(btrim(old.custom_fields->>'fonte_manual'), '');
-  end if;
-  if v_auto is null then
-    v_auto := public.fn_sfy_origem_legivel(new.source, new.source_metadata);
-    if v_auto in ('', 'Cadastro manual') then
-      v_auto := 'Inserção manual';
-    end if;
-  end if;
-  new.custom_fields := coalesce(new.custom_fields, '{}'::jsonb) || jsonb_build_object('fonte_manual', v_auto);
-  return new;
-end;
-$$;
-revoke all on function public.fn_sfy_origem_manual_repete() from public, anon, authenticated;
-
--- Roda depois de `trg_sfy_origem_manual` (ordem alfabética), que define o `source` do cadastro manual.
-drop trigger if exists trg_sfy_origem_manual_repete on public.crm_leads;
-create trigger trg_sfy_origem_manual_repete
-  before insert or update of custom_fields, pipeline_id on public.crm_leads
-  for each row execute function public.fn_sfy_origem_manual_repete();
-
-create or replace function public.fn_sfy_origens_do_funil(p_org uuid, p_funil uuid)
-returns table (tipo text, valor text, total bigint)
-language sql
-stable
-set search_path = public, pg_temp
-as $$
-  select 'automatica', public.fn_sfy_origem_legivel(l.source, l.source_metadata), count(*)
-    from public.crm_leads l
-   where l.organization_id = p_org and l.pipeline_id = p_funil and l.status <> 'archived'
-   group by 2
-  union all
-  select 'manual', btrim(l.custom_fields->>'fonte_manual'), count(*)
-    from public.crm_leads l
-   where l.organization_id = p_org and l.pipeline_id = p_funil and l.status <> 'archived'
-     and coalesce(btrim(l.custom_fields->>'fonte_manual'), '') <> ''
-   group by 2
-$$;
-revoke all on function public.fn_sfy_origens_do_funil(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.fn_sfy_origens_do_funil(uuid, uuid) to service_role;
 
 notify pgrst, 'reload schema';

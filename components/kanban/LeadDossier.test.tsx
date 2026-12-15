@@ -40,6 +40,8 @@ import type { Lead } from "@/lib/types/leads";
 
 const linhaDoTempo = vi.hoisted(() => ({ itens: [] as Array<{ id: string; type: string }> }));
 
+// sfy: a empresa do negócio consulta a API pelo react-query; este caso não é sobre ela.
+vi.mock("@/components/kanban/EmpresaDoNegocio", () => ({ EmpresaDoNegocio: () => null }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({

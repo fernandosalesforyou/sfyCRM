@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { apiClient } from "@/lib/api/client";
+import { useT } from "@/hooks/i18n/useT";
 import type { LeadFilters } from "@/lib/kanban/filters";
 
 interface Opcao {
@@ -23,9 +24,27 @@ interface Campo {
 }
 
 const estiloCampo =
-  "h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring";
+  "h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring";
 
-export function FiltrosClimabrisa({
+/**
+ * Só o funil que tem os campos do sfy mostra a barra — e só ele paga a consulta das origens (que
+ * exige o provider do react-query). Os demais funis (e as telas que montam a página sem provider)
+ * nem chegam à barra.
+ */
+export function FiltrosClimabrisa(props: {
+  filters: LeadFilters;
+  onChange: (f: LeadFilters) => void;
+  settings: unknown;
+  pipelineId: string;
+}) {
+  const campos = ((props.settings as { fields?: Campo[] } | null)?.fields ?? []) as Campo[];
+  const temCampo = (k: string) => (campos.find((c) => c.key === k)?.options ?? []).length > 0;
+  const aparece = temCampo("supervisor") || temCampo("parceiro_responsavel") || campos.some((c) => c.key === "fonte_manual");
+  if (!aparece) return null;
+  return <BarraDeFiltros {...props} />;
+}
+
+function BarraDeFiltros({
   filters,
   onChange,
   settings,
@@ -36,6 +55,7 @@ export function FiltrosClimabrisa({
   settings: unknown;
   pipelineId: string;
 }) {
+  const t = useT();
   const { supervisores, parceiros, categorias, statusDoLead, tiposDoLead, origensManuais, feiras, temOrigem } = useMemo(() => {
     const campos = ((settings as { fields?: Campo[] } | null)?.fields ?? []) as Campo[];
     const opcoes = (k: string) =>
@@ -126,7 +146,7 @@ export function FiltrosClimabrisa({
             value={filters.supervisor ?? ""}
             onChange={(e) => muda({ supervisor: e.target.value || undefined })}
           >
-            <option value="">Todos</option>
+            <option value="">{t("Todos")}</option>
             {supervisores.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -164,12 +184,12 @@ export function FiltrosClimabrisa({
           </datalist>
         </label>
       )}
-      {seletor("Categoria", categorias, filters.categoriaDoNegocio, (v) => muda({ categoriaDoNegocio: v }), "Todas")}
-      {seletor("Status do lead", statusDoLead, filters.statusDoLead, (v) => muda({ statusDoLead: v }), "Todos")}
-      {seletor("Tipo do lead", tiposDoLead, filters.tipoDoLead, (v) => muda({ tipoDoLead: v }), "Todos")}
-      {seletor("Origem automática", automaticas, filters.origemAutomatica, (v) => muda({ origemAutomatica: v }), "Todas")}
-      {seletor("Origem manual", temOrigem ? manuais : [], filters.origemManual, (v) => muda({ origemManual: v }), "Todas")}
-      {seletor("Feira ou evento", feiras, filters.feiraOuEvento, (v) => muda({ feiraOuEvento: v }), "Todos")}
+      {seletor("Categoria", categorias, filters.categoriaDoNegocio, (v) => muda({ categoriaDoNegocio: v }), t("Todas"))}
+      {seletor("Status do lead", statusDoLead, filters.statusDoLead, (v) => muda({ statusDoLead: v }), t("Todos"))}
+      {seletor("Tipo do lead", tiposDoLead, filters.tipoDoLead, (v) => muda({ tipoDoLead: v }), t("Todos"))}
+      {seletor(t("Origem automática"), automaticas, filters.origemAutomatica, (v) => muda({ origemAutomatica: v }), t("Todas"))}
+      {seletor("Origem manual", temOrigem ? manuais : [], filters.origemManual, (v) => muda({ origemManual: v }), t("Todas"))}
+      {seletor("Feira ou evento", feiras, filters.feiraOuEvento, (v) => muda({ feiraOuEvento: v }), t("Todos"))}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Criado de
         <input
@@ -181,7 +201,7 @@ export function FiltrosClimabrisa({
         />
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-        até
+        {t("até")}
         <input
           type="date"
           className={estiloCampo}

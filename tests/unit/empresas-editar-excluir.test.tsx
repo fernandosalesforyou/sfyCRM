@@ -30,6 +30,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, prefetch: vi.fn(), replace: vi.fn() }),
 }));
 
+// sfy: contatos e negócios ligados à empresa consultam a API pelo react-query; este caso não é sobre eles.
+vi.mock("@/components/sfy/NegociosLigados", () => ({
+  ContatosDaEmpresa: () => null,
+  NegociosLigados: () => null,
+}));
+
 import { CompanyDetailClient } from "@/app/app/companies/[id]/_client";
 
 const EMPRESA = "22222222-2222-4222-8222-222222222222";

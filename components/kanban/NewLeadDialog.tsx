@@ -153,25 +153,6 @@ export function NewLeadDialog({
     [settings],
   );
   const idDoContatoAtual = contactId ?? contato?.id ?? null;
-  const empresaAtual = useQuery({
-    queryKey: ["sfy", "empresa-do-contato", idDoContatoAtual],
-    enabled: pedeEmpresa && !!idDoContatoAtual,
-    queryFn: async () =>
-      (
-        await apiClient.get<{
-          data: { modulo: boolean; empresa: { trade_name: string | null; legal_name: string | null } | null };
-        }>(`/api/v1/sfy/empresa-do-contato?contato=${idDoContatoAtual}`)
-      ).data,
-  });
-  useEffect(() => {
-    const e = empresaAtual.data?.empresa;
-    const nome = e ? e.trade_name || e.legal_name || "" : "";
-    if (nome) {
-      setEmpresa((atual) => atual || nome);
-      if (!form.getValues("title").trim()) form.setValue("title", nome);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [empresaAtual.data]);
   // ─── O AVISO DE NEGÓCIO ABERTO DUPLICADO (issue #1751) ─────────────────────
   //
   // Guarda TAMBÉM os valores do formulário: quem chega aqui já preencheu tudo,
@@ -219,6 +200,12 @@ export function NewLeadDialog({
       expected_close_date: "",
     },
   });
+  // sfy: a empresa que o contato já tem vira o valor inicial do campo (e do título, se vazio).
+  // A consulta mora em `EmpresaDoContatoNoNovoNegocio`, montada só quando o funil pede empresa.
+  const preencherEmpresa = (nome: string) => {
+    setEmpresa((atual) => atual || nome);
+    if (!form.getValues("title").trim()) form.setValue("title", nome);
+  };
 
   // Reset stage_id default if stages change while dialog mounted.
   useEffect(() => {
@@ -814,7 +801,40 @@ export function NewLeadDialog({
       {/* FORA do `DialogContent`: o formulário FECHA ao criar e a abertura da
           conversa (com a escolha de canal, #2382) vem depois — aqui ela
           sobrevive ao fechamento do cadastro. */}
+      {pedeEmpresa && idDoContatoAtual && (
+        <EmpresaDoContatoNoNovoNegocio contatoId={idDoContatoAtual} aoAchar={preencherEmpresa} />
+      )}
       {conversaAoCriar && <AbrirConversaAposSalvar alvo={conversaAoCriar} />}
     </Dialog>
   );
+}
+
+/**
+ * sfy: procura a empresa já ligada ao contato do novo negócio. Componente à parte, montado só
+ * quando o funil pede empresa e há contato: o diálogo em si continua sem depender do provider do
+ * react-query no render (o mesmo cuidado de `AbrirConversaAposSalvar`).
+ */
+function EmpresaDoContatoNoNovoNegocio({
+  contatoId,
+  aoAchar,
+}: {
+  contatoId: string;
+  aoAchar: (nome: string) => void;
+}) {
+  const atual = useQuery({
+    queryKey: ["sfy", "empresa-do-contato", contatoId],
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          data: { modulo: boolean; empresa: { trade_name: string | null; legal_name: string | null } | null };
+        }>(`/api/v1/sfy/empresa-do-contato?contato=${contatoId}`)
+      ).data,
+  });
+  const e = atual.data?.empresa;
+  const nome = e ? e.trade_name || e.legal_name || "" : "";
+  useEffect(() => {
+    if (nome) aoAchar(nome);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nome]);
+  return null;
 }

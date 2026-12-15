@@ -13,7 +13,7 @@
  */
 import { createHmac } from "node:crypto";
 
-const GRAPH = "https://graph.facebook.com/v21.0";
+import { graphBaseUrl } from "@/lib/channels/meta/graph-base";
 
 export interface ConfigMetaLeads {
   ligado?: boolean;
@@ -88,7 +88,7 @@ export function assinatura(corpo: string, segredo: string): string {
 }
 
 async function graph<T>(caminho: string, token: string): Promise<T> {
-  const url = `${GRAPH}/${caminho}${caminho.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(token)}`;
+  const url = `${graphBaseUrl()}/${caminho}${caminho.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(token)}`;
   const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   const j = (await r.json()) as T & { error?: { message?: string } };
   if (!r.ok || j.error) throw new Error(j.error?.message ?? `HTTP ${r.status}`);

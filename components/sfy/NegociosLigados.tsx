@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 
@@ -21,8 +22,8 @@ interface Negocio {
   etapa: string;
 }
 
-const dia = (iso: string) =>
-  new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(
+const dia = (iso: string, tag: string) =>
+  new Intl.DateTimeFormat(tag, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(
     new Date(iso),
   );
 
@@ -79,6 +80,7 @@ export function ContatosDaEmpresa({ companyId }: { companyId: string }) {
 
 export function NegociosLigados({ contactId, companyId }: { contactId?: string | null; companyId?: string | null }) {
   const t = useT();
+  const tag = useTagDeIdioma();
   const alvo = contactId ? `contato=${contactId}` : companyId ? `empresa=${companyId}` : null;
   const q = useLigados(alvo);
   if (!alvo) return null;
@@ -120,9 +122,9 @@ export function NegociosLigados({ contactId, companyId }: { contactId?: string |
                     </span>
                   ) : null}
                   <span>
-                    {t("Criado em")} {dia(n.created_at)}
+                    {t("Criado em")} {dia(n.created_at, tag)}
                   </span>
-                  <span className={`rounded px-1.5 py-0.5 font-medium ${cor(n.status)}`}>{rotulo(n.status)}</span>
+                  <span className={`rounded-md px-1.5 py-0.5 font-medium ${cor(n.status)}`}>{rotulo(n.status)}</span>
                 </span>
               </Link>
             </li>

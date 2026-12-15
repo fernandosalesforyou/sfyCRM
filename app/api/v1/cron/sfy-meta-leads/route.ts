@@ -12,6 +12,7 @@ import type { NextRequest } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
+import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { HEADER_ASSINATURA_DE_ENTRADA } from "@/lib/webhooks/assinatura";
 import { assinatura, corpoDoLead, lerLeadsNovos, type ConfigMetaLeads } from "@/lib/sfy/meta-leads";
@@ -30,12 +31,16 @@ async function handle(req: NextRequest): Promise<Response> {
   if (!token) return ok({ pulado: "sem_token" }, { requestId });
 
   const admin = createAdminClient();
-  const { data: orgs, error } = await admin
+  // Organização suspensa/parada não gasta nem fala: fica fora da rodada (o ponteiro `desde` não
+  // avança, então os leads voltam quando ela for reativada).
+  const paradas = new Set(await idsDeOrgsParadas(admin));
+  const { data: todas, error } = await admin
     .from("organizations")
     .select("id, settings")
     .eq("settings->sfy->meta_leads->>ligado", "true")
     .limit(20);
   if (error) return fail("internal_error", error.message, 500, { requestId });
+  const orgs = (todas ?? []).filter((o) => !paradas.has(o.id as string));
 
   const base = `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
   let entregues = 0;

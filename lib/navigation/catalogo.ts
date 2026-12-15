@@ -91,9 +91,6 @@ export interface NavMetadata {
  * mesma conversa para a sexta tela.
  */
 export const NAV_GROUPS: NavGroup[] = [
-  // sfy (Climabrisa): atalhos do dia a dia. Grupo SEM hub: os itens só sobem ao menu quando a
-  // empresa os escolhe em "Menu lateral" (lista explícita), então o menu padrão não muda.
-  { id: "interno", label: "Interno" },
   { id: "atendimento", label: "Atendimento" },
   { id: "crm", label: "CRM", hub: { href: "/app/crm", label: "Ver tudo em CRM" } },
   { id: "ia", label: "Agente de IA", hub: { href: "/app/ai", label: "Ver tudo em IA" } },
@@ -104,6 +101,11 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Organização",
     hub: { href: "/app/settings", label: "Configurações" },
   },
+  // sfy (Climabrisa): cadastros internos (Parceiros, Supervisores). Grupo SEM hub: os itens só sobem
+  // ao menu quando a empresa os escolhe em "Menu lateral" (lista explícita), então o menu padrão
+  // não muda. Fica por ÚLTIMO de propósito: a ordem desta lista é a ordem do ⌘K, e o primeiro
+  // resultado do catálogo tem de continuar sendo o Atendimento.
+  { id: "interno", label: "Interno" },
 ];
 
 /**

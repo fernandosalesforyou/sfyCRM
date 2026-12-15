@@ -80,7 +80,7 @@ export async function encaminharAssunto(
   const [{ data: funis }, { data: supervisores }] = await Promise.all([
     supabase
       .from("crm_pipelines")
-      .select("id, name, crm_stages(id, name, is_archived)")
+      .select("id, name, crm_stages!crm_stages_pipeline_id_fkey(id, name, is_archived)")
       .eq("organization_id", org)
       .eq("is_archived", false),
     supabase.from("sfy_supervisores").select("id, nome, user_id").eq("organization_id", org).eq("ativo", true),

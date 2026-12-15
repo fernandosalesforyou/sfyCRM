@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       .is("is_merged_into", null)
       .limit(200);
     contatosDaEmpresa = ((cs ?? []) as { id: string; name: string | null; display_name: string | null; phone_number: string | null; email: string | null }[])
-      .map((c) => ({ id: c.id, nome: c.display_name || c.name || "—", telefone: c.phone_number, email: c.email }))
+      .map((c) => ({ id: c.id, nome: rotuloDoContato(c), telefone: c.phone_number, email: c.email }))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }
   const { data: leads, error } = await supabase

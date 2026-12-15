@@ -21,6 +21,12 @@ import {
   YAxis,
 } from "recharts";
 
+import { useT } from "@/hooks/i18n/useT";
+
+/** Célula numérica da tabela de parceiros: à direita no desktop; no telefone vira "rótulo valor" do cartão. */
+const CELULA_DO_CARTAO =
+  "py-1.5 pr-2 text-right tabular-nums max-md:min-w-0 max-md:break-words max-md:p-0 max-md:text-left max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
+
 export interface DadosDoPainel {
   kpis: {
     total: number;
@@ -164,6 +170,7 @@ export function PainelComercial({
   ate?: string | null;
   categoria?: string | null;
 }) {
+  const t = useT();
   /** Monta o endereço do painel guardando o período e a categoria escolhidos. */
   const endereco = (per: string, cat: string | null) => {
     const q = new URLSearchParams({ periodo: per });
@@ -182,9 +189,9 @@ export function PainelComercial({
     .slice(-18)
     .map((m) => ({ ...m, rotulo: rotuloMes(m.mes), valor: m.valor_ganho / 100 }));
   const status = [
-    { nome: "Em aberto", qtd: k.abertos, cor: AZUL },
-    { nome: "Ganhos", qtd: k.ganhos, cor: VERDE },
-    { nome: "Perdidos", qtd: k.perdidos, cor: VERMELHO },
+    { nome: t("Em aberto"), qtd: k.abertos, cor: AZUL },
+    { nome: t("Ganhos"), qtd: k.ganhos, cor: VERDE },
+    { nome: t("Perdidos"), qtd: k.perdidos, cor: VERMELHO },
   ].filter((s) => s.qtd > 0);
   const etapas = dados.por_etapa.filter((e) => e.qtd > 0 || e.pos >= 0);
   const todosOsParceiros = dados.por_parceiro.map((p) => ({
@@ -229,18 +236,18 @@ export function PainelComercial({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight" style={{ color: MARINHO }}>
-            Painel comercial
+            {t("Painel comercial")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Negócios, conversão e resultado por supervisor, parceiro e região.
+            {t("Negócios, conversão e resultado por supervisor, parceiro e região.")}
           </p>
         </div>
-        <nav className="flex gap-1 rounded-lg border bg-muted/40 p-1" aria-label="Período">
+        <nav className="flex gap-1 rounded-lg border bg-muted/40 p-1" aria-label={t("Período")}>
           {PERIODOS.map((p) => (
             <Link
               key={p.id}
               href={endereco(p.id, categoria)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors max-md:inline-flex max-md:min-h-11 max-md:items-center ${
                 periodo === p.id
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -250,7 +257,7 @@ export function PainelComercial({
             </Link>
           ))}
         </nav>
-        <form action="/app/metrics" method="get" className="flex items-center gap-1 text-sm">
+        <form action="/app/metrics" method="get" className="flex flex-wrap items-center gap-1 text-sm">
           <input type="hidden" name="periodo" value="personalizado" />
           {categoria ? <input type="hidden" name="categoria" value={categoria} /> : null}
           <input
@@ -258,19 +265,19 @@ export function PainelComercial({
             name="de"
             aria-label="De"
             defaultValue={de ?? ""}
-            className="h-9 rounded-md border border-input bg-background px-2"
+            className="h-9 rounded-md border border-input bg-background px-2 max-md:h-11"
           />
-          <span className="text-muted-foreground">até</span>
+          <span className="text-muted-foreground">{t("até")}</span>
           <input
             type="date"
             name="ate"
-            aria-label="Até"
+            aria-label={t("Até")}
             defaultValue={ate ?? ""}
-            className="h-9 rounded-md border border-input bg-background px-2"
+            className="h-9 rounded-md border border-input bg-background px-2 max-md:h-11"
           />
           <button
             type="submit"
-            className={`h-9 rounded-md px-3 font-medium ${
+            className={`h-9 rounded-md px-3 font-medium max-md:h-11 ${
               periodo === "personalizado" ? "text-white" : "border bg-background text-foreground"
             }`}
             style={periodo === "personalizado" ? { background: MARINHO } : undefined}
@@ -282,17 +289,17 @@ export function PainelComercial({
 
       {(dados.categorias ?? []).length > 1 ? (
         <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Categoria">
-          <span className="mr-1 text-muted-foreground">Categoria:</span>
+          <span className="mr-1 text-muted-foreground">{t("Categoria")}:</span>
           {[null, ...(dados.categorias ?? [])].map((c) => (
             <Link
               key={c ?? "todas"}
               href={endereco(periodo, c)}
-              className={`rounded-md border px-3 py-1 font-medium transition-colors ${
+              className={`rounded-md border px-3 py-1 font-medium transition-colors max-md:inline-flex max-md:min-h-11 max-md:items-center ${
                 (categoria ?? null) === c ? "text-white" : "bg-background text-muted-foreground hover:text-foreground"
               }`}
               style={(categoria ?? null) === c ? { background: MARINHO } : undefined}
             >
-              {c ?? "Todas"}
+              {c ?? t("Todas")}
             </Link>
           ))}
         </nav>
@@ -300,45 +307,45 @@ export function PainelComercial({
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Indicador
-          rotulo="Negócios"
+          rotulo={t("Negócios")}
           valor={num(k.total)}
-          detalhe={`${num(k.abertos)} em aberto`}
+          detalhe={`${num(k.abertos)} ${t("em aberto")}`}
           cor={MARINHO}
         />
         <Indicador
-          rotulo="Ganhos"
+          rotulo={t("Ganhos")}
           valor={num(k.ganhos)}
-          detalhe={`${num(k.perdidos)} perdidos`}
+          detalhe={`${num(k.perdidos)} ${t("perdidos")}`}
           cor={VERDE}
         />
         <Indicador
-          rotulo="Conversão"
+          rotulo={t("Conversão")}
           valor={`${conversao.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
-          detalhe="ganhos ÷ fechados"
+          detalhe={t("ganhos ÷ fechados")}
           cor={AZUL}
         />
         <Indicador
-          rotulo="Valor ganho"
+          rotulo={t("Valor ganho")}
           valor={brlCurto(k.valor_ganho)}
           detalhe={brl(k.valor_ganho)}
           cor={VERDE}
         />
         <Indicador
-          rotulo="Ticket médio"
+          rotulo={t("Ticket médio")}
           valor={brlCurto(ticket)}
-          detalhe="por negócio ganho"
+          detalhe={t("por negócio ganho")}
           cor={AMBAR}
         />
         <Indicador
-          rotulo="Parceiros ativos"
+          rotulo={t("Parceiros ativos")}
           valor={num(k.parceiros_ativos)}
-          detalhe="com negócio em aberto"
+          detalhe={t("com negócio em aberto")}
           cor="#7b61ff"
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Cartao titulo="Evolução mensal: negócios criados e ganhos" className="lg:col-span-2">
+        <Cartao titulo={t("Evolução mensal: negócios criados e ganhos")} className="lg:col-span-2">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={porMes} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
@@ -360,7 +367,7 @@ export function PainelComercial({
                 <Area
                   type="monotone"
                   dataKey="criados"
-                  name="Criados"
+                  name={t("Criados")}
                   stroke={MARINHO}
                   strokeWidth={2}
                   fill="url(#gCriados)"
@@ -368,7 +375,7 @@ export function PainelComercial({
                 <Area
                   type="monotone"
                   dataKey="ganhos"
-                  name="Ganhos"
+                  name={t("Ganhos")}
                   stroke={VERDE}
                   strokeWidth={2}
                   fill="url(#gGanhos)"
@@ -378,7 +385,7 @@ export function PainelComercial({
           </div>
         </Cartao>
 
-        <Cartao titulo="Situação dos negócios">
+        <Cartao titulo={t("Situação dos negócios")}>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -403,7 +410,7 @@ export function PainelComercial({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao titulo={`Funil principal por etapa${etapas[0] ? ` (${etapas[0].funil})` : ""}`}>
+        <Cartao titulo={`${t("Funil principal por etapa")}${etapas[0] ? ` (${etapas[0].funil})` : ""}`}>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -422,7 +429,7 @@ export function PainelComercial({
                   axisLine={false}
                 />
                 <Tooltip contentStyle={dicaEstilo} formatter={(v) => num(Number(v))} />
-                <Bar dataKey="qtd" name="Negócios" radius={[0, 6, 6, 0]}>
+                <Bar dataKey="qtd" name={t("Negócios")} radius={[0, 6, 6, 0]}>
                   {etapas.map((e, i) => (
                     <Cell key={e.etapa} fill={CORES[i % CORES.length]} />
                   ))}
@@ -432,7 +439,7 @@ export function PainelComercial({
           </div>
         </Cartao>
 
-        <Cartao titulo="Valor ganho por mês">
+        <Cartao titulo={t("Valor ganho por mês")}>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={porMes} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
@@ -446,7 +453,7 @@ export function PainelComercial({
                   width={70}
                 />
                 <Tooltip contentStyle={dicaEstilo} formatter={(v) => brl(Number(v) * 100)} />
-                <Bar dataKey="valor" name="Valor ganho" fill={VERDE} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="valor" name={t("Valor ganho")} fill={VERDE} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -454,7 +461,7 @@ export function PainelComercial({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao titulo="Resultado por supervisor (quantidade de negócios)">
+        <Cartao titulo={t("Resultado por supervisor (quantidade de negócios)")}>
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -475,11 +482,11 @@ export function PainelComercial({
                 />
                 <Tooltip contentStyle={dicaEstilo} cursor={{ fill: "rgba(22,63,91,0.06)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="abertos" name="Em aberto" stackId="s" fill={AZUL} />
-                <Bar dataKey="ganhos" name="Ganhos" stackId="s" fill={VERDE} />
+                <Bar dataKey="abertos" name={t("Em aberto")} stackId="s" fill={AZUL} />
+                <Bar dataKey="ganhos" name={t("Ganhos")} stackId="s" fill={VERDE} />
                 <Bar
                   dataKey="perdidos"
-                  name="Perdidos"
+                  name={t("Perdidos")}
                   stackId="s"
                   fill={VERMELHO}
                   radius={[0, 6, 6, 0]}
@@ -489,7 +496,7 @@ export function PainelComercial({
           </div>
         </Cartao>
 
-        <Cartao titulo={`Parceiros por valor ganho (todos: ${num(todosOsParceiros.length)})`}>
+        <Cartao titulo={`${t("Parceiros por valor ganho (todos:")} ${num(todosOsParceiros.length)})`}>
           <div className="max-h-96 overflow-y-auto" data-testid="grafico-parceiros-valor">
             <ResponsiveContainer width="100%" height={alturaDosParceiros}>
               <BarChart
@@ -519,7 +526,7 @@ export function PainelComercial({
                   formatter={(v) => brl(Number(v) * 100)}
                   labelFormatter={(_, p) => p?.[0]?.payload?.nome ?? ""}
                 />
-                <Bar dataKey="valor" name="Valor ganho" fill={MARINHO} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="valor" name={t("Valor ganho")} fill={MARINHO} radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -527,7 +534,7 @@ export function PainelComercial({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao titulo="Valor por supervisor (R$)">
+        <Cartao titulo={t("Valor por supervisor (R$)")}>
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={supervisoresEmReais} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
@@ -536,14 +543,14 @@ export function PainelComercial({
                 <YAxis type="category" dataKey="nome" width={120} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval={0} />
                 <Tooltip contentStyle={dicaEstilo} formatter={(v) => brl(Number(v) * 100)} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="ganho" name="Valor ganho" fill={VERDE} radius={[0, 6, 6, 0]} />
-                <Bar dataKey="aberto" name="Valor em aberto" fill={AZUL} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="ganho" name={t("Valor ganho")} fill={VERDE} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="aberto" name={t("Valor em aberto")} fill={AZUL} radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Cartao>
 
-        <Cartao titulo={`Negócios por parceiro (todos: ${num(todosOsParceiros.length)})`}>
+        <Cartao titulo={`${t("Negócios por parceiro (todos:")} ${num(todosOsParceiros.length)})`}>
           <div className="max-h-96 overflow-y-auto" data-testid="grafico-parceiros-qtd">
             <ResponsiveContainer width="100%" height={alturaDosParceiros}>
               <BarChart data={parceirosPorQtd} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
@@ -552,8 +559,8 @@ export function PainelComercial({
                 <YAxis type="category" dataKey="curto" width={160} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={0} />
                 <Tooltip contentStyle={dicaEstilo} labelFormatter={(_, p) => p?.[0]?.payload?.nome ?? ""} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="total" name="Negócios" fill={AZUL} radius={[0, 6, 6, 0]} />
-                <Bar dataKey="ganhos" name="Ganhos" fill={VERDE} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="total" name={t("Negócios")} fill={AZUL} radius={[0, 6, 6, 0]} />
+                <Bar dataKey="ganhos" name={t("Ganhos")} fill={VERDE} radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -562,34 +569,35 @@ export function PainelComercial({
 
       <details className="rounded-xl border bg-card p-4 shadow-sm" data-testid="todos-os-parceiros">
         <summary className="cursor-pointer text-sm font-semibold text-foreground">
-          Ver todos os parceiros ({num(todosOsParceiros.length)})
+          {t("Ver todos os parceiros (")}{num(todosOsParceiros.length)})
         </summary>
         <div className="mt-3 flex justify-end">
           <a href={csvDosParceiros} download="parceiros.csv" className="rounded-md border px-3 py-1 text-sm font-medium">
-            Baixar planilha (CSV)
+            {t("Baixar planilha (CSV)")}
           </a>
         </div>
         <div className="mt-2 max-h-[28rem] overflow-auto">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+          {/* Em telefone (< md) cada parceiro vira um cartão: a tabela de 6 colunas não cabe em 360px. */}
+          <table className="w-full text-sm max-md:block">
+            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground max-md:hidden">
               <tr>
-                <th className="py-1.5 pr-2">Parceiro</th>
-                <th className="py-1.5 pr-2 text-right">Negócios</th>
-                <th className="py-1.5 pr-2 text-right">Em aberto</th>
-                <th className="py-1.5 pr-2 text-right">Ganhos</th>
-                <th className="py-1.5 pr-2 text-right">Perdidos</th>
-                <th className="py-1.5 text-right">Valor ganho</th>
+                <th className="py-1.5 pr-2">{t("Parceiro")}</th>
+                <th className="py-1.5 pr-2 text-right">{t("Negócios")}</th>
+                <th className="py-1.5 pr-2 text-right">{t("Em aberto")}</th>
+                <th className="py-1.5 pr-2 text-right">{t("Ganhos")}</th>
+                <th className="py-1.5 pr-2 text-right">{t("Perdidos")}</th>
+                <th className="py-1.5 text-right">{t("Valor ganho")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block">
               {todosOsParceiros.map((p) => (
-                <tr key={p.codigo} className="border-t">
-                  <td className="py-1.5 pr-2">{p.nome}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.total)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.abertos ?? 0)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.ganhos)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{num(p.perdidos ?? 0)}</td>
-                  <td className="py-1.5 text-right tabular-nums">{brl(p.valor_ganho)}</td>
+                <tr key={p.codigo} className="border-t max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2">
+                  <td className="py-1.5 pr-2 max-md:col-span-2 max-md:min-w-0 max-md:break-words max-md:p-0 max-md:font-medium">{p.nome}</td>
+                  <td data-rotulo={t("Negócios")} className={CELULA_DO_CARTAO}>{num(p.total)}</td>
+                  <td data-rotulo={t("Em aberto")} className={CELULA_DO_CARTAO}>{num(p.abertos ?? 0)}</td>
+                  <td data-rotulo={t("Ganhos")} className={CELULA_DO_CARTAO}>{num(p.ganhos)}</td>
+                  <td data-rotulo={t("Perdidos")} className={CELULA_DO_CARTAO}>{num(p.perdidos ?? 0)}</td>
+                  <td data-rotulo={t("Valor ganho")} className={`${CELULA_DO_CARTAO} max-md:col-span-2`}>{brl(p.valor_ganho)}</td>
                 </tr>
               ))}
             </tbody>
@@ -598,15 +606,15 @@ export function PainelComercial({
       </details>
 
       {porDia.length > 0 ? (
-        <Cartao titulo={`Negócios gerados por dia no mês atual (${num(totalDoMes)} no total)`}>
+        <Cartao titulo={`${t("Negócios gerados por dia no mês atual")} (${num(totalDoMes)} ${t("no total")})`}>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={porDia} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
                 <XAxis dataKey="rotulo" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval={0} />
                 <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={dicaEstilo} labelFormatter={(r) => `Dia ${r}`} />
-                <Bar dataKey="criados" name="Negócios gerados" fill={MARINHO} radius={[6, 6, 0, 0]} />
+                <Tooltip contentStyle={dicaEstilo} labelFormatter={(r) => `${t("Dia")} ${r}`} />
+                <Bar dataKey="criados" name={t("Negócios gerados")} fill={MARINHO} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -614,7 +622,7 @@ export function PainelComercial({
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Cartao titulo="Negócios por estado" className="lg:col-span-2">
+        <Cartao titulo={t("Negócios por estado")} className="lg:col-span-2">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={dados.por_uf} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
@@ -629,19 +637,19 @@ export function PainelComercial({
                 <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={dicaEstilo} cursor={{ fill: "rgba(22,63,91,0.06)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="qtd" name="Negócios" fill={AZUL} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="ganhos" name="Ganhos" fill={VERDE} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="qtd" name={t("Negócios")} fill={AZUL} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="ganhos" name={t("Ganhos")} fill={VERDE} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Cartao>
 
-        <Cartao titulo="Por categoria e funil">
+        <Cartao titulo={t("Por categoria e funil")}>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={dados.por_categoria}
+                  data={dados.por_categoria.map((c) => ({ ...c, nome: t(c.nome) }))}
                   dataKey="qtd"
                   nameKey="nome"
                   innerRadius="35%"

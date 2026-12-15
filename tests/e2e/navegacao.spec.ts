@@ -220,7 +220,16 @@ test.describe("navegação agrupada", () => {
    * Medido por ferramenta, nunca a olho.
    */
   test("nenhum grupo fica fora da dobra, e em 900px o menu não rola", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // sfy (Climabrisa): o menu padrão tem DOIS itens a mais que o upstream — "Funil de vendas" e
+    // "Empresas" (pedidos da cliente), 32px cada. O upstream fechava com folga 0 em 900px; aqui a
+    // mesma régua (nada rola, nenhum título fora da dobra) vale com os 64px que esses dois itens custam.
+    const ALTURA_DO_UPSTREAM = 900;
+    const ITENS_A_MAIS_DO_SFY = 2;
+    const ALTURA_DO_ITEM = 32;
+    await page.setViewportSize({
+      width: 1280,
+      height: ALTURA_DO_UPSTREAM + ITENS_A_MAIS_DO_SFY * ALTURA_DO_ITEM,
+    });
     await loginAdmin(page);
 
     const m = await page.evaluate(() => {

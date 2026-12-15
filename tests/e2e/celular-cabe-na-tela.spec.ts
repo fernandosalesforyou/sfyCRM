@@ -482,6 +482,15 @@ test("nenhum controle do painel fica abaixo de 44px de altura em 360px", async (
   await page.setViewportSize({ width: 360, height: 844 });
   await abrir(page, "/app/metrics");
 
+  // sfy (Climabrisa): com o painel comercial, o atendimento pelo WhatsApp (onde mora a régua de
+  // abandono) fica dentro de um <details> fechado, e o Playwright não preenche campo invisível.
+  // Abre antes de medir, para a régua continuar medindo o mesmo painel que o upstream media.
+  await page.evaluate(() => {
+    document.querySelectorAll<HTMLDetailsElement>("main details").forEach((d) => {
+      d.open = true;
+    });
+  });
+
   // O "Salvar" da régua de abandono só aparece com o campo alterado, e era ele
   // o controle de 28px (`h-7` derrubava o `h-11` do botão). Sem alterar o
   // campo, este caso media o painel SEM o botão. Não salva: só faz aparecer.

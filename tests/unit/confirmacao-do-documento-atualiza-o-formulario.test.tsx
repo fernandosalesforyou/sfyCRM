@@ -32,6 +32,8 @@ vi.mock("@/hooks/leads/useLeadTimeline", () => ({
 }));
 
 vi.mock("@/components/kanban/ContatoDoNegocio", () => ({ ContatoDoNegocio: () => null }));
+// sfy: a empresa do negócio consulta a API pelo react-query; este caso não é sobre ela.
+vi.mock("@/components/kanban/EmpresaDoNegocio", () => ({ EmpresaDoNegocio: () => null }));
 vi.mock("@/components/kanban/TarefasDoNegocio", () => ({ TarefasDoNegocio: () => null }));
 vi.mock("@/components/kanban/PropostasDoNegocio", () => ({ PropostasDoNegocio: () => null }));
 vi.mock("@/components/kanban/ConversaNoDossie", () => ({ ConversaNoDossie: () => null }));
