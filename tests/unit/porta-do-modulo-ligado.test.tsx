@@ -187,9 +187,17 @@ describe("o grupo é o que está NA TELA, não o rótulo do modelo de dados", ()
    * o hub existe para não reabrir essa corrida) e fazer o texto dizer o caminho de verdade.
    */
   it("⭐ porta que mora no hub declara o passo do hub", () => {
-    const onde = ondeOModuloAparece("crm_b2b");
+    const onde = ondeOModuloAparece("cadencias");
     expect(onde[0]!.grupo).toBe("CRM");
     expect(onde[0]!.hub).toBe("Ver tudo em CRM");
+  });
+
+  it("⭐ sfy: Empresas subiu ao menu diário, então o caminho dela NÃO tem o passo do hub", () => {
+    // Pedido da cliente (3ª rodada, pedido 18): `sidebar: true` em Empresas. O texto da tela segue
+    // a fonte — "CRM › Empresas", sem "Ver tudo em CRM" — e a spec de e2e cobra a mesma frase.
+    const onde = ondeOModuloAparece("crm_b2b");
+    expect(onde[0]!.grupo).toBe("CRM");
+    expect(onde[0]!.hub).toBeUndefined();
     expect(onde[0]!.label).toBe("Empresas");
   });
 
@@ -210,7 +218,8 @@ describe("o grupo é o que está NA TELA, não o rótulo do modelo de dados", ()
     const semHub = MODULOS_OPCIONAIS.flatMap((m) => ondeOModuloAparece(m)).filter((p) => !p.hub);
     // As de `organizacao` (rodapé) não têm `hub`; todas as outras têm.
     expect(comHub.length).toBeGreaterThan(0);
-    expect(semHub.every((p) => p.grupo === "Configurações")).toBe(true);
+    // sfy: Empresas é a exceção declarada — a cliente a pôs no menu diário (`sidebar: true`).
+    expect(semHub.every((p) => p.grupo === "Configurações" || p.label === "Empresas")).toBe(true);
   });
 
   it("⭐ grupo do rodapé: diz 'Configurações', que é o que o menu escreve", () => {

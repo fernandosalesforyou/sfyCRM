@@ -44,7 +44,8 @@ function baixarCsv(nome: string, linhas: string[][]) {
 }
 
 /** No celular a linha vira um cartão "Rótulo valor" (o mesmo padrão da tabela por atendente). */
-const CELULA = "text-right tabular-nums max-md:p-0 max-md:text-left max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
+// `min-w-0 break-words`: célula de grade não encolhe abaixo do conteúdo, e "Valor fechado R$ …" passava de 360px.
+const CELULA = "text-right tabular-nums max-md:min-w-0 max-md:break-words max-md:p-0 max-md:text-left max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
 const LINHA = "max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2";
 
 type Ordem = "leads" | "ganhos" | "percentual_fechamento" | "grupo";
@@ -140,13 +141,13 @@ export function RelatoriosSfyPanel() {
           <TableBody className="max-md:block">
             {ordenadas.map((l) => (
               <TableRow key={l.grupo} className={LINHA}>
-                <TableCell className={`max-md:col-span-2 max-md:p-0 max-md:font-medium ${l.grupo ? "" : "text-muted-foreground"}`}>{(l.rotulo ?? l.grupo) || rotuloVazio(v)}</TableCell>
+                <TableCell className={`max-md:col-span-2 max-md:min-w-0 max-md:break-words max-md:p-0 max-md:font-medium ${l.grupo ? "" : "text-muted-foreground"}`}>{(l.rotulo ?? l.grupo) || rotuloVazio(v)}</TableCell>
                 <TableCell data-rotulo={t("Negócios")} className={CELULA}>{n(l.leads)}</TableCell>
                 <TableCell data-rotulo={t("Em aberto")} className={CELULA}>{n(l.abertos)}</TableCell>
                 <TableCell data-rotulo={t("Ganhos")} className={CELULA}>{n(l.ganhos)}</TableCell>
                 <TableCell data-rotulo={t("Perdidos")} className={CELULA}>{n(l.perdidos)}</TableCell>
                 <TableCell data-rotulo={t("% de fechamento")} className={CELULA}>{pct(l.percentual_fechamento)}</TableCell>
-                <TableCell data-rotulo={t("Valor fechado")} className={CELULA}>{valor(l.valor_ganho_por_moeda)}</TableCell>
+                <TableCell data-rotulo={t("Valor fechado")} className={`${CELULA} max-md:col-span-2`}>{valor(l.valor_ganho_por_moeda)}</TableCell>
                 <TableCell data-rotulo={t("Mediana de dias até ganhar")} className={`${CELULA} max-md:col-span-2`}>
                   {l.mediana_dias_ate_ganho === null ? "—" : l.mediana_dias_ate_ganho.toLocaleString(tag, { maximumFractionDigits: 1 })}
                 </TableCell>
@@ -159,7 +160,7 @@ export function RelatoriosSfyPanel() {
               <TableCell data-rotulo={t("Ganhos")} className={CELULA}>{n(total.ganhos)}</TableCell>
               <TableCell data-rotulo={t("Perdidos")} className={CELULA}>{n(total.perdidos)}</TableCell>
               <TableCell data-rotulo={t("% de fechamento")} className={CELULA}>{pct(total.percentual_fechamento)}</TableCell>
-              <TableCell data-rotulo={t("Valor fechado")} className={CELULA}>{valor(total.valor_ganho_por_moeda)}</TableCell>
+              <TableCell data-rotulo={t("Valor fechado")} className={`${CELULA} max-md:col-span-2`}>{valor(total.valor_ganho_por_moeda)}</TableCell>
               <TableCell className="max-md:hidden" />
             </TableRow>
           </TableBody>
@@ -317,16 +318,16 @@ export function RelatoriosSfyPanel() {
             <SelectContent>
               {DIAS.map((d) => (
                 <SelectItem key={d} value={d}>
-                  {d === "personalizado" ? "Escolher datas" : `${t("Últimos")} ${d} ${t("dias")}`}
+                  {d === "personalizado" ? t("Escolher datas") : `${t("Últimos")} ${d} ${t("dias")}`}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           {personalizado && (
             <span className="flex items-center gap-1 text-sm">
-              <input type="date" aria-label="De" className="h-9 rounded-md border border-input bg-background px-2" value={deP} max={ateP} onChange={(e) => e.target.value && setDeP(e.target.value)} />
-              <span className="text-muted-foreground">até</span>
-              <input type="date" aria-label="Até" className="h-9 rounded-md border border-input bg-background px-2" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} />
+              <input type="date" aria-label="De" className="h-9 rounded-md border border-input bg-background px-2 max-md:h-11" value={deP} max={ateP} onChange={(e) => e.target.value && setDeP(e.target.value)} />
+              <span className="text-muted-foreground">{t("até")}</span>
+              <input type="date" aria-label={t("Até")} className="h-9 rounded-md border border-input bg-background px-2 max-md:h-11" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} />
             </span>
           )}
           <label className="flex items-center gap-1 text-sm">

@@ -156,7 +156,7 @@ test("liga um módulo, a tela diz onde ele aparece, e a porta está lá no CRM",
     // inclusive "Configurações › Dados externos", que é a exceção do grupo do
     // rodapé. Mas asserção que casa com quatro linhas não diz qual delas mediu.
     await expect(
-      page.getByText(/^Ao ligar, aparece no menu em: CRM › Ver tudo em CRM › Empresas/),
+      page.getByText(/^Ao ligar, aparece no menu em: CRM › Empresas/),
     ).toBeVisible();
     await page.screenshot({ path: evidencia("modulo-desligado-diz-onde.png"), fullPage: true });
   });
@@ -168,7 +168,7 @@ test("liga um módulo, a tela diz onde ele aparece, e a porta está lá no CRM",
     // `^` separa os dois estados: "Ao ligar, aparece…" CONTÉM "aparece no menu
     // em:", e sem a âncora o caso de ligado passaria com a frase de desligado.
     await expect(
-      page.getByText(/^Aparece no menu em: CRM › Ver tudo em CRM › Empresas/),
+      page.getByText(/^Aparece no menu em: CRM › Empresas/),
     ).toBeVisible();
     await page.screenshot({ path: evidencia("modulo-ligado-diz-onde.png"), fullPage: true });
   });

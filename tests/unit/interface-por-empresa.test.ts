@@ -178,16 +178,23 @@ describe("a organização não consegue se trancar do lado de fora", () => {
   });
 });
 
+/**
+ * sfy (Climabrisa): o menu padrão tem 17 itens, não os 15 do upstream — a cliente pediu "Empresas"
+ * (3ª rodada, pedido 18) e "Funil de vendas" (atalho do funil principal) no menu diário. É decisão
+ * de produto da instalação, medida aqui para a conta da folga continuar honesta.
+ */
+const ITENS_HOJE = 17;
+
 describe("medição da folga (pergunta de aceite da issue #1341)", () => {
   /**
    * Baseline: a configuração de HOJE — nenhuma escolha, nem da empresa nem do
    * vínculo. É o número que o issue publica (15 itens: atendimento 4, CRM 3,
    * IA 3, canais 2, análise 3), medido aqui pelo módulo que alimenta o menu.
    */
-  it("hoje: 15 itens no menu lateral, folga 0 (é o teto da dobra a 1280x900)", () => {
-    expect(itensNoMenuLateral(INTERFACE_COMPLETA)).toBe(15);
+  it("hoje: 17 itens no menu lateral (15 do upstream + Empresas e Funil de vendas do sfy), folga 0", () => {
+    expect(itensNoMenuLateral(INTERFACE_COMPLETA)).toBe(ITENS_HOJE);
     // `undefined` é o caminho de quem não tem escolha nenhuma gravada
-    expect(itensNoMenuLateral(undefined)).toBe(15);
+    expect(itensNoMenuLateral(undefined)).toBe(ITENS_HOJE);
   });
 
   /**
@@ -195,22 +202,22 @@ describe("medição da folga (pergunta de aceite da issue #1341)", () => {
    * A escolha da empresa é interseção, então o menu só ENCOLHE — a mudança não
    * tem como empurrar o instrumento de tela para o vermelho.
    */
-  it("configuração COMPLETA (ninguém escolheu): 15 itens, folga 0 — igual a hoje", () => {
-    expect(itensNoMenuLateral(combinarInterfaces(completa, completa))).toBe(15);
+  it("configuração COMPLETA (ninguém escolheu): 17 itens, folga 0 — igual a hoje", () => {
+    expect(itensNoMenuLateral(combinarInterfaces(completa, completa))).toBe(ITENS_HOJE);
   });
 
-  it("configuração SIMPLIFICADA (empresa escolhe o preset): 6 itens, folga 9", () => {
+  it("configuração SIMPLIFICADA (empresa escolhe o preset): 6 itens, folga 11", () => {
     const itens = itensNoMenuLateral(combinarInterfaces(simplificada, completa));
     expect(itens).toBe(6);
-    expect(15 - itens).toBe(9);
+    expect(ITENS_HOJE - itens).toBe(11);
   });
 
-  it("configuração MÍNIMA (empresa escolhe 1 porta): 1 item, folga 14", () => {
+  it("configuração MÍNIMA (empresa escolhe 1 porta): 1 item, folga 16", () => {
     const minima = combinarInterfaces({ preset: "completa", destinos: ["/app/inbox"] }, completa);
     expect(interfaceTemDestino(minima, "admin")).toBe(true); // a guarda exige ≥1 porta
     const itens = itensNoMenuLateral(minima);
     expect(itens).toBe(1);
-    expect(15 - itens).toBe(14);
+    expect(ITENS_HOJE - itens).toBe(16);
   });
 
   it("nenhuma escolha da empresa pode AUMENTAR o menu (é interseção, não soma)", () => {
@@ -222,7 +229,7 @@ describe("medição da folga (pergunta de aceite da issue #1341)", () => {
     ];
     for (const daEmpresa of casos) {
       for (const doVinculo of [completa, simplificada, undefined]) {
-        expect(itensNoMenuLateral(combinarInterfaces(daEmpresa, doVinculo))).toBeLessThanOrEqual(15);
+        expect(itensNoMenuLateral(combinarInterfaces(daEmpresa, doVinculo))).toBeLessThanOrEqual(ITENS_HOJE);
       }
     }
   });

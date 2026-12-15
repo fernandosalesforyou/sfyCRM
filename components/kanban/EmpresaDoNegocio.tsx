@@ -152,7 +152,7 @@ export function EmpresaDoNegocio({
             placeholder={t("Digite o nome ou o CNPJ da empresa")}
           />
           {termo.length >= 2 ? (
-            <ul className="divide-y rounded border">
+            <ul className="divide-y rounded-md border">
               {(resultados.data ?? []).map((e) => (
                 <li key={e.id}>
                   <button

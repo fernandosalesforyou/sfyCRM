@@ -132,7 +132,11 @@ describe("sidebarGroups", () => {
     expect(crm?.items.map((i) => i.href)).toEqual([
       "/app/kanban",
       "/app/contacts",
+      // sfy (Climabrisa, 3ª rodada, pedido 18): Empresas no menu diário, abaixo de Contatos.
+      "/app/companies",
       "/app/tasks",
+      // sfy (Climabrisa): atalho do funil principal no menu do CRM.
+      "/app/funil-principal",
       // "/app/calls" (telefonia por SIP) NÃO entra aqui, e a ausência é a
       // decisão: o módulo é OPCIONAL e nasce desligado (doc 27), então a porta
       // no sidebar custaria um item a TODA instalação — e o vigésimo item é o
@@ -197,6 +201,8 @@ describe("hubSections", () => {
       "/app/cold-call",
       "/app/comandas",
       "/app/cadencias",
+      // sfy (Climabrisa): atalho do funil principal (o marcado como padrão), em "O dia a dia da venda".
+      "/app/funil-principal",
       "/app/products",
       "/app/imports",
       "/app/settings/tenant/pipelines",

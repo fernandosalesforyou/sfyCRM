@@ -239,12 +239,15 @@ export function LeadDossier({
 
           {/* sfy (Climabrisa): quando o negócio nasceu e quando fechou, à vista (pedido da Mariana). */}
           <span className="text-text-muted" data-testid="datas-do-negocio">
-            {t("Criado em")} {new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.created_at))}
+            {t("Criado em")}{" "}
+            {lead.created_at
+              ? new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(lead.created_at))
+              : "—"}
           </span>
           <DataDeFechamento lead={lead} pipelineId={pipelineId} podeEditar={!soConsulta} />
           {/* sfy (pedidos 14 e 16): categoria (Climabrisa x Agro) e origem automática, à vista. */}
           {typeof lead.custom_fields?.categoria === "string" && lead.custom_fields.categoria ? (
-            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900" data-testid="categoria-do-negocio" title={t("Categoria (mude em Editar campos)")}>
+            <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900" data-testid="categoria-do-negocio" title={t("Categoria (mude em Editar campos)")}>
               {lead.custom_fields.categoria}
             </span>
           ) : null}
@@ -411,39 +414,58 @@ function EmpresaNoDossie({ contactId }: { contactId: string | null }) {
 }
 
 /**
+ * sfy: o campo de data em edição. Componente à parte para que a mutação (react-query) só exista
+ * quando alguém clica para corrigir a data — ler o dossiê não paga o provider.
+ */
+function EditorDaDataDeFechamento({
+  lead,
+  pipelineId,
+  iso,
+  aoSair,
+}: {
+  lead: Lead;
+  pipelineId: string;
+  iso: string;
+  aoSair: () => void;
+}) {
+  const t = useT();
+  const editar = useEditLead(pipelineId);
+  return (
+    <input
+      type="date"
+      autoFocus
+      defaultValue={iso}
+      className="rounded-md border px-1 text-xs"
+      aria-label={t("Data de fechamento (faturamento)")}
+      // Grava ao sair do campo ou no Enter (não a cada tecla: digitar o ano passaria por "0002").
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") aoSair();
+      }}
+      onBlur={(e) => {
+        const v = e.currentTarget.value;
+        aoSair();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v === iso || Number(v.slice(0, 4)) < 2000) return;
+        editar.mutate({ leadId: lead.id, patch: { closed_at: v } });
+      }}
+    />
+  );
+}
+
+/**
  * sfy (Climabrisa) — "Fechado em" do negócio ganho ou perdido. Para a Climabrisa é a data do
  * FATURAMENTO, que nem sempre é o dia em que o card foi movido: quem pode editar clica e corrige.
  */
 function DataDeFechamento({ lead, pipelineId, podeEditar }: { lead: Lead; pipelineId: string; podeEditar: boolean }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
-  const editar = useEditLead(pipelineId);
   const [editando, setEditando] = useState(false);
   if (!lead.closed_at) return null;
   const fechado = new Date(lead.closed_at);
   const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(fechado);
   const texto = new Intl.DateTimeFormat(tagDoIdioma, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(fechado);
   if (editando) {
-    return (
-      <input
-        type="date"
-        autoFocus
-        defaultValue={iso}
-        className="rounded border px-1 text-xs"
-        aria-label={t("Data de fechamento (faturamento)")}
-        // Grava ao sair do campo ou no Enter (não a cada tecla: digitar o ano passaria por "0002").
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") setEditando(false);
-        }}
-        onBlur={(e) => {
-          const v = e.currentTarget.value;
-          setEditando(false);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v === iso || Number(v.slice(0, 4)) < 2000) return;
-          editar.mutate({ leadId: lead.id, patch: { closed_at: v } });
-        }}
-      />
-    );
+    return <EditorDaDataDeFechamento lead={lead} pipelineId={pipelineId} iso={iso} aoSair={() => setEditando(false)} />;
   }
   return (
     <span className="text-text-muted" data-testid="data-de-fechamento">
