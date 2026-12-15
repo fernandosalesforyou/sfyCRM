@@ -255,6 +255,11 @@ services:
       # Reconectar. True retoma as que já existiam — não reloga, não pede QR.
       # Default do WAHA é False.
       WHATSAPP_RESTART_ALL_SESSIONS: "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
+      # O WAHA apaga cada arquivo de mídia 180 s depois de salvar (padrão dele). O CRM
+      # baixa o áudio/foto num evento posterior; com o banco lento ou a fila cheia isso
+      # passa de 3 minutos e o download dá 404 — a IA segue sem ouvir o áudio (medido em
+      # 15/12/2026, `waha_media_404`). 7 dias dá folga; sobe pelo `.env` se precisar.
+      WAHA_FILES_LIFETIME: "${WAHA_FILES_LIFETIME:-604800}"
     volumes:
       - waha-data:/app/.sessions          # sessões pareadas (QR) — perder = re-parear
       - waha-media:/app/.media
