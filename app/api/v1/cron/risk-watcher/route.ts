@@ -53,6 +53,17 @@ async function handle(req: NextRequest): Promise<Response> {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 
+  // INTERRUPTOR DE INSTALAÇÃO (RISK_WATCHER_DESLIGADO=1 no `.env`). O observador marca
+  // "esfriou" e propõe reativação; quando a base tem milhares de negócios antigos
+  // (ex.: histórico importado do Salesforce/RD), o ciclo "esfriou → proposta → vencida →
+  // esfriou" escreve milhares de linhas por hora na timeline (medido em 15/12/2026:
+  // 1,08 milhão de `lead_cooled` em 18 dias, 844 MB de uma tabela de 1 GB). Ligado, a
+  // rota responde 200 e não toca no banco — a rota continua agendada (a cerca de
+  // `cron-routes-scheduled` vale) e o Radar só deixa de enxergar travessias novas.
+  if (process.env.RISK_WATCHER_DESLIGADO === "1") {
+    return ok({ desligado: true }, { requestId });
+  }
+
   const admin = createAdminClient();
 
   const { data: rows, error } = await admin
