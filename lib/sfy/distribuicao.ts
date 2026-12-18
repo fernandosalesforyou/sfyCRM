@@ -19,7 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { updateLeadHandler, moveLeadHandler } from "@/app/api/v1/leads/_handler";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import type { CustomFieldDef } from "@/lib/schemas/settings";
-import { avisarDaDistribuicao, type ResumoDosAvisos } from "@/lib/sfy/avisos";
+import { avisarDaDistribuicao, textoParaOCliente, type PessoaDoAviso, type ResumoDosAvisos } from "@/lib/sfy/avisos";
 
 export type MotivoDoDestino =
   | "agro_por_uf"
@@ -229,5 +229,49 @@ export async function distribuirNegocio(
     avisos,
     texto_para_o_cliente: textoParaOCliente,
     destino,
+  };
+}
+
+/**
+ * Consulta de quem atende a cidade, em simulação: nada é gravado, o rodízio não anda e ninguém é avisado.
+ * Devolve o mesmo `texto_para_o_cliente` da distribuição.
+ */
+export async function escolherDestinoSemGastarRodizio(
+  supabase: SupabaseClient,
+  organizationId: string,
+  entrada: { categoria: string; cidade: string; uf: string },
+): Promise<{ encontrado: boolean; motivo: MotivoDoDestino; detalhe?: string; parceiro?: string | null; supervisor?: string | null; texto_para_o_cliente?: string | null }> {
+  const { data, error } = await supabase.rpc("fn_sfy_escolher_destino", {
+    p_org: organizationId,
+    p_categoria: entrada.categoria,
+    p_cidade: entrada.cidade,
+    p_uf: entrada.uf,
+    p_simular: true,
+  });
+  if (error) throw new Error(`sfy_consultar_parceiro_falhou: ${error.message}`);
+  const destino = data as DestinoEscolhido;
+  if (destino.motivo === "sem_destino") {
+    return { encontrado: false, motivo: destino.motivo, detalhe: destino.detalhe };
+  }
+  const pessoa = async (tabela: "sfy_parceiros" | "sfy_supervisores", id: string | null | undefined): Promise<PessoaDoAviso | null> => {
+    if (!id) return null;
+    const { data: d } = await supabase
+      .from(tabela)
+      .select("nome, whatsapp, email")
+      .eq("organization_id", organizationId)
+      .eq("id", id)
+      .maybeSingle();
+    return d ? { nome: d.nome, whatsapp: d.whatsapp, email: d.email } : null;
+  };
+  const [parceiro, supervisor] = await Promise.all([
+    pessoa("sfy_parceiros", destino.parceiro_id),
+    pessoa("sfy_supervisores", destino.supervisor_id),
+  ]);
+  return {
+    encontrado: true,
+    motivo: destino.motivo,
+    parceiro: parceiro?.nome ?? null,
+    supervisor: supervisor?.nome ?? null,
+    texto_para_o_cliente: textoParaOCliente(supervisor, parceiro),
   };
 }
