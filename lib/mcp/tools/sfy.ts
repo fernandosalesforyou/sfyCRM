@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 
-import { distribuirNegocio } from "@/lib/sfy/distribuicao";
+import { distribuirNegocio, escolherDestinoSemGastarRodizio } from "@/lib/sfy/distribuicao";
 import { ASSUNTOS, encaminharAssunto } from "@/lib/sfy/encaminhar-assunto";
 import type { McpToolDefinition } from "../types";
 
@@ -71,4 +71,27 @@ export const crmEncaminharAssunto: McpToolDefinition<typeof entradaDoAssunto> = 
       { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
       input,
     ),
+};
+
+const entradaDaConsulta = {
+  categoria: z.enum(["climabrisa", "agro"]).describe("climabrisa (conforto humano, indústria, comércio) ou agro (estufa, pecuária de leite)"),
+  cidade: z.string().min(1).max(120).describe("Cidade informada pela pessoa"),
+  uf: z.string().length(2).describe("Sigla do estado, duas letras"),
+};
+
+/**
+ * Só CONSULTA quem atenderia a cidade: não mexe no negócio, não gasta a vez do parceiro no rodízio e
+ * não avisa ninguém. Serve para a pessoa que pergunta "tem parceiro em tal cidade?" antes de qualquer cadastro.
+ */
+export const crmConsultarParceiro: McpToolDefinition<typeof entradaDaConsulta> = {
+  name: "crm_consultar_parceiro",
+  description:
+    "Consulta quem atende uma cidade (parceiro autorizado ou, sem parceiro, o supervisor), SEM encaminhar o pedido, " +
+    "sem alterar o negócio e sem gastar a vez do parceiro. Use quando a pessoa só quiser saber se há parceiro na cidade. " +
+    "Entregue o `texto_para_o_cliente`. Se a pessoa quiser seguir, colete os dados e use crm_distribuir_lead.",
+  inputSchema: entradaDaConsulta,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => escolherDestinoSemGastarRodizio(ctx.supabase, ctx.organizationId, input),
 };

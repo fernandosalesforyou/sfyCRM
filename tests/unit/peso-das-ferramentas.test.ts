@@ -97,6 +97,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_retomar_lead": { tokens: 394, motivo: BASE },
   "crm_distribuir_lead": { tokens: 338, motivo: "ferramenta nova do fork sfy (Bloco C), medida na criação (2026-11-15)" },
   "crm_encaminhar_assunto": { tokens: 350, motivo: "ferramenta nova do fork sfy (documento da IA de 11/12/2026), medida na criação" },
+  "crm_consultar_parceiro": { tokens: 211, motivo: "ferramenta nova do fork sfy (consulta sem encaminhar, 18/12/2026), medida na criação" },
   "crm_propose_lead_fields_from_document": { tokens: 583, motivo: BASE },
   "crm_send_whatsapp_message": { tokens: 281, motivo: BASE },
   "crm_publish_whatsapp_status": { tokens: 464, motivo: "ferramenta nova do módulo opcional status_whatsapp (#3463), medida na criação (2026-11-10); só é oferecida com o módulo ligado" },
@@ -146,7 +147,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // (#3463), que só entra no catálogo com o módulo `status_whatsapp` ligado;
 // +338 com `crm_distribuir_lead` (fork sfy, Bloco C, 2026-11-15).
 // +350 com `crm_encaminhar_assunto` (fork sfy, 2026-12-11).
-const TETO_TOTAL = 31300;
+// +211 com `crm_consultar_parceiro` (fork sfy, 2026-12-18).
+const TETO_TOTAL = 31511;
 
 const VARIANTE = "schedule_followup (com negócio)";
 
