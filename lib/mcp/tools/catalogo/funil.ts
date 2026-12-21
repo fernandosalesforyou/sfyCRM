@@ -102,6 +102,17 @@ export const TOOLS_FUNIL = declararTools([
     pacotes: ["organizar"],
   },
   {
+    // sfy (17/12/2026): consulta pura, sem encaminhar e sem gastar a vez do parceiro no rodízio.
+    name: "crm_consultar_parceiro",
+    category: "read",
+    rotulo: "Consultar quem atende uma cidade",
+    explicacao:
+      "Diz qual parceiro autorizado (ou supervisor) atende a cidade informada, sem encaminhar o pedido e sem alterar nada no CRM.",
+    oQueToca: "Funil de vendas",
+    risco: "seguro",
+    pacotes: ["organizar"],
+  },
+  {
     // sfy (documento da IA de 11/12/2026): o funil do assunto (Peças, ADM, Candidatos, licitação).
     name: "crm_encaminhar_assunto",
     category: "write",

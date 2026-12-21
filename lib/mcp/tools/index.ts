@@ -27,7 +27,7 @@ import {
   crmRetomarLead,
   crmProposeLeadFieldsFromDocument,
 } from "./leads";
-import { crmDistribuirLead, crmEncaminharAssunto } from "./sfy";
+import { crmConsultarParceiro, crmDistribuirLead, crmEncaminharAssunto } from "./sfy";
 import { crmGetPipelineForecast, crmListPipelines } from "./pipelines";
 import { crmSendWhatsappMessage } from "./messages";
 import { crmPublishWhatsappStatus } from "./status";
@@ -164,6 +164,7 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmMoveLeadStage,
   crmDistribuirLead,
   crmEncaminharAssunto,
+  crmConsultarParceiro,
   crmRetomarLead,
   crmProposeLeadFieldsFromDocument,
   crmSendWhatsappMessage,
