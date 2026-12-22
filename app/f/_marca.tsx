@@ -36,7 +36,7 @@ export function Destaque({ titulo, subtitulo }: { titulo: string; subtitulo: str
 
 export function Cartao({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto -mt-20 max-w-3xl px-5 sm:-mt-24">
+    <div className="relative z-10 mx-auto -mt-20 max-w-3xl px-5 sm:-mt-24">
       <div className="rounded-[10px] bg-white p-6 shadow-[0_2px_6px_rgba(25,25,25,0.06),0_18px_48px_rgba(25,25,25,0.16)] sm:p-9">
         {children}
       </div>
