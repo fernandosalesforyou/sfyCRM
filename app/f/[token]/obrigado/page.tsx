@@ -4,17 +4,30 @@ import type { Metadata } from "next";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 
+import { Cabecalho, Cartao, Destaque, Rodape } from "../../_marca";
+
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function Obrigado() {
   const idioma = await idiomaDoVisitante(null);
   const t = (texto: string) => traduzir(texto, idioma);
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-10">
-      <div className="mx-auto max-w-xl rounded-xl bg-white p-8 text-center shadow-sm">
-        <h1 className="text-2xl font-semibold text-neutral-900">{t("Recebemos o seu cadastro")}</h1>
-        <p className="mt-3 text-neutral-700">{t("Obrigado! A nossa equipe analisará as informações e entrará em contato.")}</p>
-      </div>
-    </main>
+    <div className="min-h-screen bg-[#F3F3F5] text-[#191919]">
+      <Cabecalho />
+      <main>
+        <Destaque titulo={t("Recebemos o seu cadastro")} subtitulo={t("Obrigado pelo interesse em ser parceiro da Climabrisa.")} />
+        <Cartao>
+          <h2 className="text-xl font-semibold">{t("Próximos passos")}</h2>
+          <p className="mt-3 text-[#191919]">{t("Obrigado! A nossa equipe analisará as informações e entrará em contato.")}</p>
+          <a
+            href="https://climabrisa.com.br"
+            className="mt-6 inline-block rounded-md bg-[#006FBC] px-5 py-3 text-base font-semibold text-white hover:bg-[#005A99]"
+          >
+            {t("Conhecer a Climabrisa")}
+          </a>
+        </Cartao>
+      </main>
+      <Rodape />
+    </div>
   );
 }

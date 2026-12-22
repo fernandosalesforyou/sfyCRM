@@ -19,6 +19,8 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { webhookFormFieldsSchema, type WebhookFormField } from "@/lib/webhooks/formulario";
 
+import { Cabecalho, Cartao, Destaque, Rodape, Selos, classeDoCampo } from "../_marca";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -27,8 +29,7 @@ export const metadata: Metadata = {
 
 type Props = { params: Promise<{ token: string }> };
 
-const campo =
-  "mt-1 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 focus:border-neutral-900 focus:outline-hidden";
+const campo = classeDoCampo;
 
 function Pergunta({ field, t }: { field: WebhookFormField; t: (texto: string) => string }) {
   const id = `f-${field.key}`;
@@ -43,7 +44,7 @@ function Pergunta({ field, t }: { field: WebhookFormField; t: (texto: string) =>
       <div className="flex items-start gap-2">
         <input type="hidden" name={field.key} value="false" />
         <input id={id} type="checkbox" name={field.key} value="true" required={field.required} className="mt-1" />
-        <label htmlFor={id} className="text-sm text-neutral-800">
+        <label htmlFor={id} className="text-sm text-[#191919]">
           {rotulo}
         </label>
       </div>
@@ -51,7 +52,7 @@ function Pergunta({ field, t }: { field: WebhookFormField; t: (texto: string) =>
   }
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-neutral-800">
+      <label htmlFor={id} className="block text-sm font-medium text-[#191919]">
         {rotulo}
       </label>
       {field.type === "textarea" ? (
@@ -102,40 +103,54 @@ export default async function FormularioPublico({ params }: Props) {
   const empresa = (org?.display_name as string | undefined) ?? "";
 
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-10">
-      <div className="mx-auto max-w-xl rounded-xl bg-white p-6 shadow-sm sm:p-8">
-        {empresa ? <p className="text-sm font-medium text-neutral-500">{empresa}</p> : null}
-        <h1 className="mt-1 text-2xl font-semibold text-neutral-900">{fonte.name as string}</h1>
-        <form action={`/api/v1/webhooks/in/${token}`} method="POST" className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="f-nome" className="block text-sm font-medium text-neutral-800">
-              {t("Nome completo")} <span aria-hidden>*</span>
-            </label>
-            <input id="f-nome" name="nome" type="text" required autoComplete="name" className={campo} />
-          </div>
-          <div>
-            <label htmlFor="f-telefone" className="block text-sm font-medium text-neutral-800">
-              {t("WhatsApp com DDD")} <span aria-hidden>*</span>
-            </label>
-            <input id="f-telefone" name="telefone" type="tel" required autoComplete="tel" className={campo} />
-          </div>
-          <div>
-            <label htmlFor="f-email" className="block text-sm font-medium text-neutral-800">
-              {t("E-mail")}
-            </label>
-            <input id="f-email" name="email" type="email" autoComplete="email" className={campo} />
-          </div>
-          {perguntas.map((p) => (
-            <Pergunta key={p.key} field={p} t={t} />
-          ))}
-          <button
-            type="submit"
-            className="w-full rounded-md bg-neutral-900 px-4 py-3 text-base font-medium text-white hover:bg-neutral-700"
-          >
-            {t("Enviar")}
-          </button>
-        </form>
-      </div>
-    </main>
+    <div className="min-h-screen bg-[#F3F3F5] text-[#191919]">
+      <Cabecalho />
+      <main>
+        <Destaque
+          titulo={fonte.name as string}
+          subtitulo={t("Preencha o cadastro abaixo. Nossa equipe analisa as informações e entra em contato com você.")}
+        />
+        <Cartao>
+          {empresa ? <p className="text-sm font-medium text-[#616A70]">{empresa}</p> : null}
+          <h2 className="text-xl font-semibold text-[#191919]">{t("Seu cadastro")}</h2>
+          <form action={`/api/v1/webhooks/in/${token}`} method="POST" className="mt-6 space-y-5">
+            <div>
+              <label htmlFor="f-nome" className="block text-sm font-medium text-[#191919]">
+                {t("Nome completo")} <span aria-hidden>*</span>
+              </label>
+              <input id="f-nome" name="nome" type="text" required autoComplete="name" className={campo} />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="f-telefone" className="block text-sm font-medium text-[#191919]">
+                  {t("WhatsApp com DDD")} <span aria-hidden>*</span>
+                </label>
+                <input id="f-telefone" name="telefone" type="tel" required autoComplete="tel" className={campo} />
+              </div>
+              <div>
+                <label htmlFor="f-email" className="block text-sm font-medium text-[#191919]">
+                  {t("E-mail")}
+                </label>
+                <input id="f-email" name="email" type="email" autoComplete="email" className={campo} />
+              </div>
+            </div>
+            {perguntas.map((p) => (
+              <Pergunta key={p.key} field={p} t={t} />
+            ))}
+            <button
+              type="submit"
+              className="w-full rounded-md bg-[#006FBC] px-4 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#005A99] focus:ring-2 focus:ring-[#006FBC]/40 focus:outline-hidden"
+            >
+              {t("Enviar cadastro")}
+            </button>
+            <p className="text-xs leading-relaxed text-[#616A70]">
+              {t("Ao enviar, você autoriza a Climabrisa a usar estas informações para avaliar o seu cadastro e entrar em contato.")}
+            </p>
+          </form>
+        </Cartao>
+        <Selos />
+      </main>
+      <Rodape />
+    </div>
   );
 }
