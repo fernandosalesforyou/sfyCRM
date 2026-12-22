@@ -65,6 +65,8 @@ export interface ResultadoDaDistribuicao {
   /** Texto para a IA entregar ao cliente: parceiro (nome e telefone) ou, sem parceiro, supervisor. */
   texto_para_o_cliente?: string | null;
   destino?: DestinoEscolhido;
+  /** Quando a cidade não existe no estado informado: os estados onde ela existe (pode ser vazio = nome não reconhecido). */
+  estados_da_cidade?: string[];
 }
 
 /** Sem acento, minúsculo, espaços únicos. */
@@ -124,6 +126,26 @@ export function acharEtapaDeDestino(
   return achadas.length === 1 ? (achadas[0] ?? null) : null;
 }
 
+/**
+ * Confere cidade e estado contra a lista oficial de municípios, ANTES de escolher parceiro ou supervisor.
+ * Sem isso, "Maraã - MA" (Maraã é do AM) ou "Juazeiro - PE" (Juazeiro é da BA) seguiam adiante e o cliente
+ * caía no supervisor errado, em vez de a IA pedir a confirmação.
+ */
+export async function conferirCidadeEUf(
+  supabase: SupabaseClient,
+  cidade: string,
+  uf: string,
+): Promise<{ ok: true } | { ok: false; estados_da_cidade: string[] }> {
+  const nome = normalizaTexto(cidade);
+  const sigla = (uf ?? "").trim().toUpperCase();
+  const { data, error } = await supabase.from("sfy_municipios").select("uf").eq("nome_norm", nome);
+  // Se a lista não puder ser lida, não trava o atendimento: a regra do banco segue valendo.
+  if (error || !data) return { ok: true };
+  const estados = [...new Set((data as { uf: string }[]).map((m) => m.uf))].sort();
+  if (estados.includes(sigla)) return { ok: true };
+  return { ok: false, estados_da_cidade: estados };
+}
+
 export async function escolherDestino(
   supabase: SupabaseClient,
   organizationId: string,
@@ -154,6 +176,11 @@ export async function distribuirNegocio(
     .eq("id", entrada.lead_id)
     .maybeSingle();
   if (!lead) return { distribuido: false, motivo: "sem_destino", detalhe: "negocio_nao_encontrado" };
+
+  const conferencia = await conferirCidadeEUf(supabase, entrada.cidade, entrada.uf);
+  if (!conferencia.ok) {
+    return { distribuido: false, motivo: "sem_destino", detalhe: "cidade_nao_confere_com_o_estado", estados_da_cidade: conferencia.estados_da_cidade };
+  }
 
   const destino = await escolherDestino(supabase, ctx.organization_id, entrada.categoria, entrada.cidade, entrada.uf);
   if (destino.motivo === "sem_destino" || !destino.etapa) {
@@ -240,7 +267,11 @@ export async function escolherDestinoSemGastarRodizio(
   supabase: SupabaseClient,
   organizationId: string,
   entrada: { categoria: string; cidade: string; uf: string },
-): Promise<{ encontrado: boolean; motivo: MotivoDoDestino; detalhe?: string; parceiro?: string | null; supervisor?: string | null; texto_para_o_cliente?: string | null }> {
+): Promise<{ encontrado: boolean; motivo: MotivoDoDestino; detalhe?: string; estados_da_cidade?: string[]; parceiro?: string | null; supervisor?: string | null; texto_para_o_cliente?: string | null }> {
+  const conferencia = await conferirCidadeEUf(supabase, entrada.cidade, entrada.uf);
+  if (!conferencia.ok) {
+    return { encontrado: false, motivo: "sem_destino", detalhe: "cidade_nao_confere_com_o_estado", estados_da_cidade: conferencia.estados_da_cidade };
+  }
   const { data, error } = await supabase.rpc("fn_sfy_escolher_destino", {
     p_org: organizationId,
     p_categoria: entrada.categoria,

@@ -207,8 +207,15 @@ printf 'Authorization: Bearer %s\n' "$INTERNAL_SECRET" > "$AUTH_FILE"
 chmod 600 "$AUTH_FILE"
 
 : > "$DESTINO"
+# CRONS_DESLIGADOS: lista, separada por vírgula, de rotas a NÃO agendar (o nome depois de `cron/`, sem
+# parâmetros), para instalações que não usam o módulo. Ex.: CRONS_DESLIGADOS=agenda-google-sync,campaign-worker
+# Vazia (padrão) = tudo agendado, como sempre.
+DESLIGADOS=",$(printf '%s' "${CRONS_DESLIGADOS:-}" | tr -d ' '),"
 echo "$CRONS" | while IFS='|' read -r quando timeout rota; do
   [ -n "$rota" ] || continue
+  nome="${rota#api/v1/cron/}"
+  nome="${nome%%\?*}"
+  case "$DESLIGADOS" in *",$nome,"*) continue ;; esac
   # `>/dev/null` só no STDOUT: o corpo da resposta é grande e não interessa aqui.
   # O STDERR era o que a redireção antiga (`>/dev/null 2>&1`) engolia junto — e
   # foi ali que a issue #1109 ficou seis versões invisível: o `sync-model-catalog`

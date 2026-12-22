@@ -323,6 +323,8 @@ services:
     environment:
       TZ: UTC
       INTERNAL_SECRET: ${INTERNAL_SECRET}
+      # Rotas de cron a NÃO agendar (nomes separados por vírgula). Vazio = todas.
+      CRONS_DESLIGADOS: ${CRONS_DESLIGADOS:-}
     logging: *default-logging
     networks: [internal]
 

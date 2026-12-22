@@ -54,6 +54,14 @@ const rotuloDaCategoria = (c: "climabrisa" | "agro") => (c === "agro" ? "Climabr
 
 const limpa = (s: string | null | undefined) => (s ?? "").replace(/[\r\n]+/g, " ").trim();
 
+/** Telefone brasileiro sempre no mesmo desenho: "+55 46 99136-6906" (fixo: "+55 46 3550-8218"). Outro formato fica como veio. */
+export function telefoneParaOCliente(s: string | null | undefined): string {
+  const bruto = limpa(s);
+  const d = bruto.replace(/\D/g, "");
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
+  return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : bruto;
+}
+
 /** Dados do lead que parceiro e supervisor recebem por WhatsApp. */
 export function textoDoLeadParaQuemAtende(d: DadosDoAviso, papel: "parceiro" | "supervisor"): string {
   const linhas = [
@@ -80,13 +88,13 @@ export function textoParaOCliente(supervisor: PessoaDoAviso | null, parceiro: Pe
     const partes = [
       `Seu atendimento será conduzido por ${limpa(parceiro.nome)}, parceiro autorizado da Climabrisa, que entrará em contato com você em breve.`,
     ];
-    if (parceiro.whatsapp) partes.push(`Telefone: ${limpa(parceiro.whatsapp)}.`);
+    if (parceiro.whatsapp) partes.push(`Telefone: ${telefoneParaOCliente(parceiro.whatsapp)}.`);
     return partes.join(" ");
   }
   if (!supervisor) return null;
   const partes = [`Seu atendimento será conduzido por ${limpa(supervisor.nome)}, supervisor da Climabrisa.`];
   const contatos = [
-    supervisor.whatsapp ? `Telefone: ${limpa(supervisor.whatsapp)}` : null,
+    supervisor.whatsapp ? `Telefone: ${telefoneParaOCliente(supervisor.whatsapp)}` : null,
     supervisor.email ? `E-mail: ${limpa(supervisor.email)}` : null,
   ].filter(Boolean);
   if (contatos.length) partes.push(`Contato: ${contatos.join(" | ")}.`);
