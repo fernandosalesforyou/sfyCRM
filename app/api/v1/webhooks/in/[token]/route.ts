@@ -53,6 +53,7 @@ import { autorizarCaptacaoParaIA, camposDaCaptacao } from "@/lib/ai/elegibilidad
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
 import { kickLocalPipeline } from "@/lib/dev/kick-local-pipeline";
 import {
+  descricaoDoFormulario,
   normalizarCamposNumericos,
   webhookFormFieldsSchema,
 } from "@/lib/webhooks/formulario";
@@ -1255,6 +1256,15 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     contact_id: contactId,
     tags: [],
     source: "webhook",
+    // sfy: as respostas do formulário também ficam legíveis na descrição do negócio.
+    ...(() => {
+      const descricao = descricaoDoFormulario(
+        { nome: mapped.name, telefone: mapped.phone, email: mapped.email },
+        camposConfigurados.success ? camposConfigurados.data : [],
+        payload,
+      );
+      return descricao ? { description: descricao } : {};
+    })(),
     custom_fields: mapped.custom_fields,
     source_metadata: { ...mapped.source_metadata, webhook_source_id: source.id },
     // A coluna que responde "de quem é este card" para a atualização por

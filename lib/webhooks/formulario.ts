@@ -171,3 +171,28 @@ export function normalizarCamposNumericos(
   }
   return { values, invalidKeys };
 }
+
+/**
+ * sfy (Climabrisa): texto com TODAS as respostas do formulário, para a descrição do negócio — o time lê e analisa
+ * sem abrir campo nenhum. Uma linha por pergunta, na ordem do formulário ("Pergunta: resposta"); pergunta sem
+ * resposta é pulada. Só usa as perguntas configuradas na fonte; o limite da descrição é 2000 caracteres.
+ */
+export function descricaoDoFormulario(
+  fixos: { nome?: string | null; telefone?: string | null; email?: string | null },
+  campos: WebhookFormField[],
+  payload: Record<string, unknown>,
+): string | null {
+  const linhas: string[] = [];
+  const limpa = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+  if (fixos.nome) linhas.push(`Nome: ${fixos.nome}`);
+  if (fixos.telefone) linhas.push(`WhatsApp: ${fixos.telefone}`);
+  if (fixos.email) linhas.push(`E-mail: ${fixos.email}`);
+  for (const campo of campos) {
+    let valor = limpa(payload[campo.key]);
+    if (campo.type === "checkbox") valor = valor === "true" ? "Sim" : valor === "false" ? "" : valor;
+    if (valor) linhas.push(`${campo.label.replace(/\s+/g, " ")}: ${valor.replace(/\s*\n\s*/g, " ")}`);
+  }
+  if (campos.length === 0 || linhas.length === 0) return null;
+  const texto = linhas.join("\n");
+  return texto.length > 2000 ? `${texto.slice(0, 1997)}...` : texto;
+}
